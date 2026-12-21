@@ -1,0 +1,83 @@
+# Phase 4: Radarr
+
+**Suggested model:** Opus 5.5: sets the example all other ports copy. Sonnet 5.5 can do step 1, the test rewrite.
+
+**Goal:** Radarr runs on ArrNA and behaves as it does today, apart from the listed changes. It becomes the example every later port copies, so clarity matters more than speed.
+
+**Needs:** `arrna/` and `arrna/juju/` from phases 2 and 3.
+
+## In one minute
+
+A gene is a set of functions over facts. `derive` and `decide` are pure, `observe` reads, and handlers write through ports. A function whose input is unknown does not run. Handlers write only differences. A missing effect means "leave alone".
+
+```text
+genes/<name>/
+  facts.py      models this gene provides
+  decide.py     pure functions, no ops, lightkube or httpx
+  handlers.py   side effects through ports
+  __init__.py   GENE or gene(...)
+```
+
+A gene may import another gene's `facts.py`, nothing else of it.
+
+## Step 1: a safety net, before any new code
+
+The 29 unit tests in `charms/radarr-k8s/tests/unit` patch names inside `charm.py`, such as `charm.reconcile_gateway_client`. They cannot judge a rewrite.
+
+1. Rewrite them with `ops.testing` to fake only the outside: HTTP, the Kubernetes client, and Pebble `exec`.
+2. Assert results: relation data, files, layers, HTTP calls, Kubernetes patches, status.
+3. Get them green on the **old** charm and commit. This is its own PR.
+
+These same tests must then pass on the new charm. Change one only for a behaviour change listed below.
+
+## Step 2: genes
+
+| Gene | Provides or does | Today's code |
+| --- | --- | --- |
+| `storage_client` | `RunAs` (user and group IDs), PVC volume and mount, `fsGroup` | `reconcile_storage_volume` |
+| `ingress` | `UrlBase` from the ingress URL, otherwise `/<app>` | `_get_url_base` |
+| `arr_app` | `ApiKey`, `ApiReady`, `config.xml`, owner, user, service, readiness check, ports | `_reconcile_config`, `_build_pebble_layer` |
+| `vpn_client` | route containers, ConfigMap, optional kill switch, waiting status while the VPN is down | `reconcile_gateway_client` |
+| `download_clients` | clients in the app | `reconcile_download_clients` |
+| `root_folder` | directory and root folder, add only | `_reconcile_root_folder` |
+| `recyclarr` | profile sync, `sync-trash-profiles` action | `sync_trash_profiles` |
+| `media_manager` | publishes URL, key, profiles, root folder, variant | `_publish_media_manager` |
+| `indexer_client` | publishes to Prowlarr | `_publish_media_indexer_requirer` |
+| `arr_exporter` | scraparr container, metrics, alerts, dashboards, queue gauges | `_build_scraparr_layer`, `_build_queue_gauges` |
+| `topology` | relation metrics on every unit, crowsnest data | `CharmarrChargedTopology` |
+| `platform` | logging, charm tracing, Velero | constructor of `RadarrCharm` |
+
+Move code out of `charmarr-lib` into these genes. A ported charm does not import `charmarr_lib`. Copy the relation models without the `ops` parts, and keep their fields identical.
+
+Take app differences (name, port, command, API version) as arguments to `gene(...)`. Sonarr must need no new gene code.
+
+## Step 3: keep these details
+
+- `config.xml` is edited, not replaced. User settings survive.
+- `TMPDIR=/tmp` is set, because the image's default does not exist when bypassing s6.
+- The service restarts when the URL base or API key changes: use `restart_on`.
+- The container name comes from `charmcraft.yaml`, not from the app name.
+- `chown` only if the owner of `/config` is wrong. Files we write get the right owner directly.
+- Recyclarr is `Once(inputs=(profiles, url, key), max_age=1 day)`, so upstream guide updates still arrive.
+- Quality profiles are read from the API, so `media_manager` publishes only when `ApiReady` is known.
+
+## Intended behaviour changes
+
+1. Removing the last download client removes it from Radarr. Today it appears to stay, because an empty list returns early. Confirm on the old charm.
+2. A peer with invalid data stops pruning, instead of having its client deleted.
+3. Istio is gone: the `service-mesh`, `require-cmr-mesh`, `provide-cmr-mesh` and `istio-ingress-route` endpoints, and the `ingress-path` and `ingress-port` options. Update the charm's Terraform module too.
+4. Storage and VPN changes cause one pod restart.
+5. No waiting in hooks.
+
+## Step 4: tests with the real image
+
+Add a PR job that starts the Radarr image from `charmcraft.yaml` in a container runtime, without Juju or Kubernetes, and runs the real handlers: write `config.xml`, start, add a client, remove it, rotate the key, run Recyclarr. It runs when the handlers or the image version change. Fakes cannot catch an app changing its API.
+
+## Done when
+
+- [ ] Step 1's tests pass on the new charm.
+- [ ] A second run writes nothing, asserted with the fakes.
+- [ ] The real-image job is green.
+- [ ] On ck8s with a locally packed charm: fresh deploy with storage, VPN and a download client goes active, and an upgrade from `latest/edge` keeps the API key and settings.
+- [ ] Hook times are compared with the phase 1 table. Target: under 1 second of our own time when nothing changed.
+- [ ] The old Radarr code is deleted, and `charm.py` is a recipe.
