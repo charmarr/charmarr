@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - epic/arrna-framework
       - 'track/*'
 
 permissions:
@@ -19,6 +20,7 @@ jobs:
     name: Detect changes
     runs-on: ubuntu-latest
     outputs:
+      arrna: ${{ steps.check.outputs.arrna }}
       multimeter: ${{ steps.check.outputs.multimeter }}
       storage: ${{ steps.check.outputs.storage }}
       gluetun: ${{ steps.check.outputs.gluetun }}
@@ -42,6 +44,10 @@ jobs:
         run: |
           base="${{ github.event.pull_request.base.sha }}"
           changed=$(git diff --name-only "$base"...HEAD)
+
+          if echo "$changed" | grep -qE "^(arrna/|tests/unit/|(tox\.ini|pyproject\.toml|uv\.lock)$)"; then
+            echo "arrna=true" >> "$GITHUB_OUTPUT"
+          fi
 
           if echo "$changed" | grep "^charms/charmarr-multimeter-k8s/" | grep -qv "^charms/charmarr-multimeter-k8s/terraform/"; then
             echo "multimeter=true" >> "$GITHUB_OUTPUT"
@@ -98,6 +104,13 @@ jobs:
           if echo "$changed" | grep "^charms/charmarr-crowsnest-k8s/" | grep -qv "^charms/charmarr-crowsnest-k8s/terraform/"; then
             echo "crowsnest=true" >> "$GITHUB_OUTPUT"
           fi
+
+  arrna:
+    name: ArrNA
+    needs: detect
+    if: needs.detect.outputs.arrna == 'true'
+    uses: ./.github/workflows/_arrna-ci.yaml
+    secrets: inherit
 
   multimeter:
     name: Multimeter

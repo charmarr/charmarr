@@ -74,6 +74,10 @@ Take app differences (name, port, command, API version) as arguments to `gene(..
 
 Add a PR job that starts the Radarr image from `charmcraft.yaml` in a container runtime, without Juju or Kubernetes, and runs the real handlers: write `config.xml`, start, add a client, remove it, rotate the key, run Recyclarr. It runs when the handlers or the image version change. Fakes cannot catch an app changing its API.
 
+## Step 5: CI
+
+Move `_radarr-k8s-ci.yaml` and `_radarr-k8s-publish.yaml` to `@v3`. Every later port does the same for its charm. If the PR changes files under `terraform/`, also add the epic to the branches in `terraform.yaml`.
+
 ## Done when
 
 - [ ] Step 1's tests pass on the new charm.
