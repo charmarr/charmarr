@@ -12,6 +12,8 @@ import sys
 
 FOLDER = ".arrna"
 PLAIN = "./dispatch-plain"
+PATIENCE = 5.0  # Seconds. A healthy process answers in under a millisecond.
+SIGKILL = 9
 
 
 def main(charm_dir: str, build: str) -> int:
@@ -37,12 +39,33 @@ def main(charm_dir: str, build: str) -> int:
 
 
 def _connect(address: str) -> "_socket.socket | None":
+    """Return a connection to a warm process that is ready for a hook.
+
+    It gets the hook only after it said so. A stuck process that recovers later
+    then has nothing to run, so the hook cannot run twice.
+    """
     connection = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+    connection.settimeout(PATIENCE)
     try:
         connection.connect(address)
+        if not connection.recv(1):
+            return None
+    except TimeoutError:
+        _say("the warm process is stuck, replacing it")
+        _kill_other_end(connection)
+        return None
     except OSError:
         return None
+    connection.settimeout(None)
     return connection
+
+
+def _kill_other_end(connection: "_socket.socket") -> None:
+    try:
+        owner = connection.getsockopt(_socket.SOL_SOCKET, _socket.SO_PEERCRED, 12)
+        os.kill(int.from_bytes(owner[:4], sys.byteorder), SIGKILL)
+    except OSError:
+        pass
 
 
 def _start(address: str) -> bool:

@@ -96,7 +96,7 @@ def test_runtime_goes_in_front_of_the_normal_dispatch(tmp_path: Path) -> None:
     assert modes == {0o755}
 
 
-def test_plain_leaves_the_runtime_out(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_only_opt_adds_the_runtime(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     script = repo / "arrna/juju/runtime/dispatch"
     script.parent.mkdir(parents=True)
     script.write_text("fast BUILD_ID")
@@ -105,8 +105,8 @@ def test_plain_leaves_the_runtime_out(repo: Path, monkeypatch: pytest.MonkeyPatc
         with zipfile.ZipFile(cwd / "a.charm", "w") as charm:
             charm.writestr("dispatch", "normal")
 
-    def dispatch(*, plain: bool) -> str:
-        [file] = build.pack(repo / "charms/a", plain=plain)
+    def dispatch(*, opt: bool) -> str:
+        [file] = build.pack(repo / "charms/a", opt=opt)
         with zipfile.ZipFile(file) as charm:
             return charm.read("dispatch").decode()
 
@@ -114,6 +114,6 @@ def test_plain_leaves_the_runtime_out(repo: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(build, "ROOT", repo)
     monkeypatch.setattr(build.stage, "__defaults__", (repo,))
 
-    assert dispatch(plain=True) == "normal"
-    name, version = dispatch(plain=False).split()
+    assert dispatch(opt=False) == "normal"
+    name, version = dispatch(opt=True).split()
     assert (name, len(version)) == ("fast", 16)
