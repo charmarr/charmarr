@@ -26,7 +26,7 @@ arrna/juju/runtime/
 - The parent only imports. It never reads config, relations or secrets, and starts no threads, so nothing can leak from one hook into the next.
 - The socket has mode `0600`. Its name contains the charm directory's hash, so new code never meets an old process.
 - `client.py` uses only built-in modules and runs with `python3 -I -S`. A compiled client saved just 8 ms and would need a build per architecture.
-- Import `lightkube` models and create the TLS context in the parent. Both are slow and the same for every hook.
+- Import `httpx` and create the TLS context in the parent. Both are slow and the same for every hook.
 
 ## Layer 2: hook tools without processes
 
@@ -37,9 +37,9 @@ arrna/juju/runtime/
 
 ## Layer 3: less noise and less repetition
 
-- `httpx`, `httpcore` and `lightkube` log at `WARNING`.
+- `httpx` and `httpcore` log at `WARNING`. Done in phase 3, because their URLs can contain keys.
 - One HTTP client per hook, owned by the `Http` port.
-- One loop per hook, however many `ops` events fire inside it.
+- One loop per hook, however many `ops` events fire inside it. Done in phase 3.
 
 ## Waking up: `Watch`
 

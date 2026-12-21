@@ -2,11 +2,11 @@
 # See LICENSE file for licensing details.
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 
 from pydantic import BaseModel, SecretStr, ValidationError
 
-from arrna.contract import Need, Peer, Peers
+from arrna.contract import Blocked, Need, Peer, Peers
 
 logger = logging.getLogger(__name__)
 
@@ -14,15 +14,18 @@ type ReadSecret = Callable[[str], Mapping[str, str] | None]
 
 
 def gather_peers(
-    need: Need, published: Mapping[str, str | None], read_secret: ReadSecret
-) -> Peers[BaseModel]:
-    """Turn each related app's published JSON into peers.
+    need: Need, published: Iterable[tuple[str, str | None]], read_secret: ReadSecret
+) -> Peers[BaseModel] | Blocked:
+    """Turn the JSON published on each relation, given with the app's name, into peers.
 
     An app with missing or invalid data, or a secret we cannot read, is never
     dropped silently: it sets `pending`, so that nobody prunes it.
     """
+    published = sorted(published, key=lambda item: item[0])
+    if need.required and not published:
+        return Blocked(reason=f"Waiting for {need.endpoint} relation")
     ready: list[Peer[BaseModel]] = []
-    for app, text in sorted(published.items()):
+    for app, text in published:
         peer = _peer(need, app, text, read_secret)
         if peer is not None:
             ready.append(peer)

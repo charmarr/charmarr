@@ -45,7 +45,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           changed=$(git diff --name-only "$base"...HEAD)
 
-          if echo "$changed" | grep -qE "^(arrna/|tests/unit/|(tox\.ini|pyproject\.toml|uv\.lock)$)"; then
+          if echo "$changed" | grep -qE "^(arrna/|tools/|tests/(unit|charms)/|(tox\.ini|pyproject\.toml|uv\.lock)$)"; then
             echo "arrna=true" >> "$GITHUB_OUTPUT"
           fi
 

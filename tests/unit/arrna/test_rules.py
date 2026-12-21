@@ -43,5 +43,9 @@ def test_the_import_rule_notices_a_violation() -> None:
     assert forbidden(ROOT / "juju" / "ports.py", "import ops, genes") == {"genes"}
 
 
+def test_the_core_test_covers_the_adapter_too() -> None:
+    assert ROOT / "juju" / "_charm.py" in FILES
+
+
 def test_framework_mentions_no_media_app() -> None:
     assert [p.name for p in FILES if re.search(APPS, p.read_text(), re.IGNORECASE)] == []

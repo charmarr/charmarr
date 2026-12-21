@@ -226,6 +226,7 @@ class Need(BaseModel, frozen=True):
     secrets: tuple[str, ...] = ()
     """Fields of `model` that hold a secret ID. The content ends up in `Peer.secrets`."""
     required: bool = False
+    """Block while nothing is related. The `Peers` fact is `Blocked` until then."""
 
 
 class Credential(BaseModel, frozen=True):
@@ -233,12 +234,26 @@ class Credential(BaseModel, frozen=True):
     fact: type[CredentialFact]
     create: Function
     """Runs when the secret does not exist or is rotated. May write to the app."""
+    rotation: str | None = None
+    """Config option with the rotation policy: disabled, daily, monthly or yearly."""
 
 
 class Action(BaseModel, frozen=True):
+    """A Juju action that replaces a credential or repeats a `Once`, then runs the loop."""
+
     name: str
     rotates: str | None = None
     reruns: str | None = None
+
+
+class Offer(BaseModel, frozen=True):
+    """A third-party charm library. It must exist before any event runs, so it is no effect."""
+
+    endpoint: str
+    create: Function
+    """Gets the charm and returns the library object."""
+    read: Function | None = None
+    """Gets the library object and returns a fact, for example the ingress URL."""
 
 
 class Gene(BaseModel, frozen=True):
@@ -251,7 +266,11 @@ class Gene(BaseModel, frozen=True):
     teardown: Functions = ()
     handlers: Mapping[type[Effect], Function | Handler] = {}
     actions: tuple[Action, ...] = ()
-    offers: tuple[Any, ...] = ()
+    offers: tuple[Offer, ...] = ()
+    endpoints: tuple[str, ...] = ()
+    """Endpoints used beyond those in `needs` and `offers`, usually to publish."""
+    containers: tuple[str, ...] = ()
+    storages: tuple[str, ...] = ()
     every_unit: bool = False
 
 

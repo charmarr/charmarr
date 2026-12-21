@@ -18,6 +18,10 @@ from pydantic import BaseModel
 class PortError(Exception):
     """The outside world did not cooperate. The message must not contain secrets."""
 
+    def __init__(self, reason: str, *, needs_human: bool = False) -> None:
+        super().__init__(reason)
+        self.needs_human = needs_human
+
 
 class Port(Protocol):
     """Marker. Functions ask for a port by the type of their argument."""

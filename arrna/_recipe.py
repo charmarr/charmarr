@@ -5,7 +5,7 @@
 
 import inspect
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Set
 from enum import Enum
 from types import UnionType
 from typing import Any, TypeAliasType, Union, get_args, get_origin, get_type_hints
@@ -27,6 +27,7 @@ from arrna.contract import (
     Handler,
     Identity,
     Need,
+    Offer,
     Peers,
     Previous,
     RecipeError,
@@ -85,6 +86,8 @@ class Recipe(BaseModel, frozen=True):
     providers: Mapping[type[Fact], Provider]
     handlers: Mapping[type[Effect], BoundHandler]
     settings: frozenset[type[Settings]]
+    offers: Mapping[type[Fact], Offer]
+    """Facts read from third-party libraries."""
 
     @property
     def needs(self) -> tuple[Need, ...]:
@@ -109,6 +112,7 @@ def build_recipe(
 
     peers = _peer_facts(genes)
     providers = _providers(genes)
+    offers = _offers(genes, providers)
     built = tuple(
         BuiltGene(
             name=gene.name,
@@ -121,7 +125,7 @@ def build_recipe(
 
     calls = [c for g in built for c in (*g.decide, *g.teardown)]
     calls += [p.call for p in providers.values()]
-    settings = _check_inputs(calls, providers, peers)
+    settings = _check_inputs(calls, providers, peers | offers.keys())
     _check_circles(providers)
     _check_actions(genes)
     return Recipe(
@@ -130,6 +134,7 @@ def build_recipe(
         providers=providers,
         handlers=_handlers(genes, common),
         settings=settings,
+        offers=offers,
     )
 
 
@@ -200,6 +205,21 @@ def _providers(genes: tuple[Gene, ...]) -> dict[type[Fact], Provider]:
     return found
 
 
+def _offers(
+    genes: tuple[Gene, ...], providers: Mapping[type[Fact], Provider]
+) -> dict[type[Fact], Offer]:
+    found: dict[type[Fact], Offer] = {}
+    for gene in genes:
+        for offer in gene.offers:
+            if offer.read is None:
+                continue
+            fact = _fact_returned(offer.read, f"{gene.name}.{offer.endpoint}")
+            if fact in found or fact in providers:
+                raise RecipeError(f"{fact.__name__} is provided twice, once by {offer.endpoint}")
+            found[fact] = offer
+    return found
+
+
 def _check_credential(credential: Credential) -> None:
     for name, field in credential.fact.model_fields.items():
         if field.annotation is not SecretStr:
@@ -207,10 +227,14 @@ def _check_credential(credential: Credential) -> None:
 
 
 def _provided_fact(call: Call) -> type[Fact]:
-    returns = _members(_hints(call.function, call.label).get("return")) - {Unknown, Blocked}
+    return _fact_returned(call.function, call.label)
+
+
+def _fact_returned(function: Function, label: str) -> type[Fact]:
+    returns = _members(_hints(function, label).get("return")) - {Unknown, Blocked}
     facts = [t for t in returns if isinstance(t, type) and issubclass(t, Fact)]
     if len(returns) != 1 or len(facts) != 1:
-        raise RecipeError(f"{call.label} must be declared to return exactly one fact type")
+        raise RecipeError(f"{label} must be declared to return exactly one fact type")
     return facts[0]
 
 
@@ -276,7 +300,7 @@ def _param(
 def _check_inputs(
     calls: list[Call],
     providers: Mapping[type[Fact], Provider],
-    peers: frozenset[type[Fact]],
+    outside: Set[type[Fact]],
 ) -> frozenset[type[Settings]]:
     settings: set[type[Settings]] = set()
     for call in calls:
@@ -287,7 +311,7 @@ def _check_inputs(
             elif not (
                 kind in BASE_FACTS
                 or kind in providers
-                or kind in peers
+                or kind in outside
                 or issubclass(kind, Previous)
             ):
                 raise RecipeError(f"{call.label} needs {kind.__name__}, which nothing provides")
@@ -354,6 +378,7 @@ def _bind(owner: str, effect: type[Effect], handler: Handler) -> BoundHandler:
 def _check_actions(genes: tuple[Gene, ...]) -> None:
     labels = {c.label for gene in genes for c in gene.credentials}
     _reject_duplicates("Action", (a.name for g in genes for a in g.actions))
+    _reject_duplicates("Offered endpoint", (o.endpoint for g in genes for o in g.offers))
     for gene in genes:
         for action in gene.actions:
             if action.rotates and action.rotates not in labels:
