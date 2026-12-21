@@ -8,17 +8,33 @@ socket. This does the same from within Python. It replaces `subprocess.run`,
 because every version of `ops` ends up there, and only for known hook tools.
 """
 
+import marshal
 import os
 import socket
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Sequence
 from typing import Any
 
 from arrna.juju.runtime.gob import ProtocolError, Reader, request
 
 _REMEMBERED = {"secret-get", "secret-info-get"}
+# Remembered secrets are kept from one hook into the next, except in hooks that
+# tell of a change. The age limit covers a change Juju tells nobody about.
+_SECRETS_MAY_HAVE_CHANGED = (
+    "secret-changed",
+    "secret-rotate",
+    "secret-expired",
+    "secret-remove",
+    "config-changed",
+    "upgrade-charm",
+    "leader-elected",
+    "-relation-departed",
+    "-relation-broken",
+)
+_KEPT_FOR = 3600.0
 _REPEATABLE = {
     *_REMEMBERED,
     "action-get",
@@ -116,8 +132,29 @@ class HookTools:
         self._connection: _Connection | None = None
         self._off = False
         self._remembered: dict[tuple[str, ...], _Answer] = {}
+        self._since = 0.0
         self._lock = threading.RLock()
         self.lost = False
+
+    def begin(self, dispatch_path: str, now: float) -> None:
+        """Start a hook with what earlier hooks remembered, unless it may be out of date."""
+        hook = os.path.basename(dispatch_path)
+        if hook.endswith(_SECRETS_MAY_HAVE_CHANGED) or now - self._since > _KEPT_FOR:
+            self._remembered.clear()
+            self._since = now
+
+    def report(self) -> bytes:
+        """What a hook that went well remembered, for the next one."""
+        with self._lock:
+            return marshal.dumps((self._since, self._remembered))
+
+    def keep(self, report: bytes) -> None:
+        """Take over what a hook remembered. A damaged report means nothing is kept."""
+        try:
+            since, remembered = marshal.loads(report)
+        except (EOFError, ValueError, TypeError):
+            since, remembered = 0.0, {}
+        self._since, self._remembered = since, remembered
 
     def run(self, *positional: Any, **options: Any) -> subprocess.CompletedProcess[Any]:
         call = self._call(positional, options)
@@ -147,8 +184,12 @@ class HookTools:
             name, key = call[0], tuple(call)
             if key in self._remembered:
                 return self._remembered[key]
-            if name.startswith("secret-") and (name not in _REMEMBERED or "--refresh" in call):
+            if name.startswith("secret-") and name not in _REMEMBERED:
                 self._remembered.clear()
+            elif "--refresh" in call:
+                # A newer revision makes the earlier answers about this secret out of date.
+                for earlier in [k for k in self._remembered if _secret(k) & _secret(key)]:
+                    del self._remembered[earlier]
             answer = self._ask(name, call[1:], stdin.encode() if isinstance(stdin, str) else stdin)
             if answer and answer[0] == 0 and name in _REMEMBERED:
                 self._remembered[key] = answer
@@ -196,6 +237,18 @@ def _completed(
     return subprocess.CompletedProcess(command, code, *results)
 
 
+def _secret(call: tuple[str, ...]) -> set[str]:
+    """The ID or label a secret question is about."""
+    names, after_label = set(), False
+    for arg in call[1:]:
+        if after_label or not arg.startswith("-"):
+            names.add(arg)
+        elif arg.startswith("--label="):
+            names.add(arg.removeprefix("--label="))
+        after_label = arg == "--label"
+    return names
+
+
 _installed: HookTools | None = None
 
 
@@ -203,6 +256,20 @@ def install() -> None:
     global _installed
     _installed = HookTools()
     subprocess.run = _installed.run  # type: ignore[assignment]
+
+
+def begin() -> None:
+    if _installed is not None:
+        _installed.begin(os.environ.get("JUJU_DISPATCH_PATH", ""), time.monotonic())
+
+
+def report() -> bytes | None:
+    return _installed.report() if _installed is not None else None
+
+
+def keep(report: bytes) -> None:
+    if _installed is not None:
+        _installed.keep(report)
 
 
 def lost_a_write() -> bool:
