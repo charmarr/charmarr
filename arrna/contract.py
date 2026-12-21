@@ -254,6 +254,8 @@ class Offer(BaseModel, frozen=True):
     """Gets the charm and returns the library object."""
     read: Function | None = None
     """Gets the library object and returns a fact, for example the ingress URL."""
+    options: tuple[str, ...] = ()
+    """Config options `create` reads."""
 
 
 class Gene(BaseModel, frozen=True):

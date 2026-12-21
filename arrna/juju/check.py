@@ -21,6 +21,7 @@ def manifest_problems(
     source = recipe.source
     options = {option_name(n) for settings in recipe.settings for n in settings.model_fields}
     options |= {c.rotation for c in recipe.credentials if c.rotation}
+    options |= {option for gene in source for offer in gene.offers for option in offer.options}
     endpoints = {need.endpoint for need in recipe.needs}
     endpoints |= {offer.endpoint for gene in source for offer in gene.offers}
     endpoints |= {endpoint for gene in source for endpoint in gene.endpoints}

@@ -10,6 +10,7 @@ Charmcraft only sees the charm's own directory, so everything is copied into
     tools/build.py charms/radarr-k8s          pack, and put the .charm next to charmcraft.yaml
     tools/build.py --hash charms/radarr-k8s   print a hash that changes when the charm does
     tools/build.py --opt charms/radarr-k8s    pack with the fast runtime, for the -opt tracks
+    tools/build.py --shared charms/radarr-k8s print the shared folders it packs, such as genes/arr_app
 """
 
 import argparse
@@ -101,9 +102,11 @@ def add_runtime(packed: Path, script: str) -> None:
 
 def pack(charm: Path, *, opt: bool = False) -> list[Path]:
     staged = stage(charm)
-    script = (staged / RUNTIME).read_text().replace("BUILD_ID", content_hash(staged)[:16])
+    if opt and not (staged / RUNTIME).exists():
+        raise SystemExit(f"{charm.name} does not use arrna, so it cannot get the fast runtime")
     subprocess.run(["charmcraft", "pack"], cwd=staged, check=True)
     if opt:
+        script = (staged / RUNTIME).read_text().replace("BUILD_ID", content_hash(staged)[:16])
         for file in staged.glob("*.charm"):
             add_runtime(file, script)
     return [Path(shutil.move(file, charm / file.name)) for file in sorted(staged.glob("*.charm"))]
@@ -114,10 +117,15 @@ def main() -> None:
     parser.add_argument("charm", type=Path, help="directory with charmcraft.yaml")
     parser.add_argument("--hash", action="store_true", help="only print the content hash")
     parser.add_argument("--opt", action="store_true", help="add the fast runtime")
+    parser.add_argument("--shared", action="store_true", help="only list the shared code it packs")
     options = parser.parse_args()
     charm = options.charm.resolve()
     if not (charm / "charmcraft.yaml").exists():
         raise SystemExit(f"{charm} has no charmcraft.yaml")
+    if options.shared:
+        for part in shared_code(charm, ROOT):
+            print(part.relative_to(ROOT))
+        return
     if options.hash:
         print(content_hash(stage(charm)))
         return

@@ -3,6 +3,7 @@
 
 """ArrNA: Juju charms from pure functions. See adr/arrna."""
 
+from arrna._fingerprint import fingerprint
 from arrna._recipe import Recipe
 from arrna.contract import (
     Absent,
@@ -70,6 +71,7 @@ __all__ = [
     "Waiting",
     "build",
     "evaluate",
+    "fingerprint",
     "run",
     "teardown",
 ]

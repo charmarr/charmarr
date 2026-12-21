@@ -22,9 +22,6 @@ from conftest import (
 )
 from ops import testing
 
-# Today's charm does this differently, on purpose. Remove the mark once the new charm passes.
-CHANGE = pytest.mark.xfail(strict=True, reason="intended behaviour change, phase 4")
-
 INTERNAL_URL = f"http://radarr.{MODEL}.svc.cluster.local:7878"
 
 
@@ -75,14 +72,20 @@ def test_config_belongs_to_the_storage_user(radarr: Radarr) -> None:
 def test_user_settings_in_config_xml_survive(radarr: Radarr) -> None:
     (radarr.folders["config"] / "config.xml").write_text(
         "<Config>\n  <AuthenticationMethod>Forms</AuthenticationMethod>\n"
-        "  <ApiKey>old</ApiKey>\n  <LogLevel>debug</LogLevel>\n</Config>\n"
+        "  <ApiKey>old</ApiKey>\n  <Branch>develop</Branch>\n</Config>\n"
     )
 
     state = radarr.reconcile(radarr.state(storage()))
 
     assert radarr.setting("AuthenticationMethod") == "Forms"
-    assert radarr.setting("LogLevel") == "debug"
+    assert radarr.setting("Branch") == "develop"
     assert radarr.setting("ApiKey") == api_key(state)
+
+
+def test_log_level_follows_the_config(radarr: Radarr) -> None:
+    radarr.reconcile(radarr.state(storage(), config={"log-level": "debug"}))
+
+    assert radarr.setting("LogLevel") == "debug"
 
 
 def test_exporter_reads_radarr_with_the_key(radarr: Radarr) -> None:
@@ -210,7 +213,6 @@ def test_a_changed_client_is_updated_and_a_departed_one_removed(radarr: Radarr) 
     assert clients(radarr)["qbittorrent"]["port"] == 9090
 
 
-@CHANGE
 def test_removing_the_last_client_removes_it_from_radarr(radarr: Radarr) -> None:
     torrent, credentials = qbittorrent()
     state = radarr.reconcile(radarr.state(storage(), torrent, secrets={credentials}))
@@ -220,7 +222,6 @@ def test_removing_the_last_client_removes_it_from_radarr(radarr: Radarr) -> None
     assert clients(radarr) == {}
 
 
-@CHANGE
 def test_a_client_with_unreadable_data_is_kept(radarr: Radarr) -> None:
     torrent, credentials = qbittorrent()
     usenet, key = sabnzbd()
@@ -288,7 +289,6 @@ def test_standard_variant_syncs_no_profiles(radarr: Radarr) -> None:
     assert radarr.commands("recyclarr") == []
 
 
-@CHANGE
 def test_trash_profiles_sync_once_a_day_not_every_hook(radarr: Radarr) -> None:
     write_template(radarr, "uhd-bluray-web")
     state = radarr.reconcile(radarr.state(storage(), config={"variant": "4k"}))
@@ -440,7 +440,7 @@ def test_without_pebble_it_waits(radarr: Radarr) -> None:
         radarr.state(storage(), containers=radarr.containers(can_connect=False))
     )
 
-    assert state.unit_status == testing.WaitingStatus("Waiting for Pebble")
+    assert state.unit_status == testing.WaitingStatus("Waiting for container radarr")
 
 
 def test_waits_for_radarr_to_answer(radarr: Radarr) -> None:

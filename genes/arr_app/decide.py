@@ -48,7 +48,7 @@ def workload(
     arr: Arr, key: ArrApiKey, base: UrlBase, run: RunAs, settings: ArrSettings
 ) -> Desired:
     # The app reads these only when it starts.
-    read_at_start = (key.api_key, base.path)
+    read_at_start = (key.api_key, base.path, settings.log_level)
     return Desired.of(
         EnsureOwner(container=arr.container, path=CONFIG, uid=run.uid, gid=run.gid),
         EnsureUser(container=arr.container, name=arr.name, uid=run.uid, gid=run.gid, home=CONFIG),
@@ -58,6 +58,7 @@ def workload(
             api_key=key.api_key,
             url_base=base.path,
             port=arr.port,
+            log_level=settings.log_level,
             uid=run.uid,
             gid=run.gid,
         ),

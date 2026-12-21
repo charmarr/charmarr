@@ -76,6 +76,24 @@ def test_changed_client_is_updated_once(radarr: Radarr) -> None:
     assert radarr.fakes.http.writes == writes
 
 
+def test_rotated_secret_is_written_although_the_app_masks_it(radarr: Radarr) -> None:
+    with_clients(radarr, TORRENT)
+    writes = radarr.fakes.http.writes
+
+    radarr.relate(
+        "download-client",
+        "qbittorrent",
+        TORRENT,
+        {"secret:qb": {"username": "admin", "password": "new"}},
+    )
+    radarr.settle()
+    assert fields(radarr)["qbittorrent"]["password"] == "new"
+    assert radarr.fakes.http.writes == writes + 1
+
+    radarr.run()
+    assert radarr.fakes.http.writes == writes + 1
+
+
 def test_removing_the_last_client_removes_it(radarr: Radarr) -> None:
     with_clients(radarr, TORRENT)
 

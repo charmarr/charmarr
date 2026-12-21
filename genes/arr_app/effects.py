@@ -16,6 +16,7 @@ class ConfigXml(ContainerEffect):
     api_key: SecretStr
     url_base: str | None
     port: int
+    log_level: str
     uid: int
     gid: int
     bind_address: str = "*"

@@ -28,6 +28,7 @@ def test_first_runs_mount_storage_then_configure_and_start(radarr: Radarr) -> No
     key = radarr.fakes.secrets.stored["api-key"]["api-key"]
     assert radarr.arr.setting("ApiKey") == key
     assert radarr.arr.setting("UrlBase") == "/radarr"
+    assert radarr.arr.setting("LogLevel") == "info"
     assert radarr.fakes.files.owners["radarr", "/config/config.xml"] == (1001, 1002)
     assert radarr.fakes.services.running("radarr", "radarr")
     assert ":1001:1002:" in radarr.file("/etc/passwd")

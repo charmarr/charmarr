@@ -21,9 +21,11 @@ def logging(charm: Any) -> Any:
 
 
 def tracing(charm: Any) -> Any:
-    import ops.tracing  # pyright: ignore[reportMissingImports]
+    import ops
 
-    return ops.tracing.Tracing(charm, tracing_relation_name=TRACING)
+    return ops.tracing.Tracing(  # pyright: ignore[reportAttributeAccessIssue]
+        charm, tracing_relation_name=TRACING
+    )
 
 
 def backup(charm: Any) -> Any:
