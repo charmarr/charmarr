@@ -7,7 +7,7 @@ import pytest
 
 from arrna.ports import HttpResponse
 from arrna.testing import App, World
-from genes import CLIENT
+from example_genes import CLIENT
 
 
 @pytest.fixture

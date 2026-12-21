@@ -1,0 +1,66 @@
+# Copyright 2025 The Charmarr Project
+# See LICENSE file for licensing details.
+
+"""The scraparr exporter next to an *arr app, its alerts and dashboards, and queue gauges."""
+
+from typing import Any
+
+from arrna import Desired, Gene, Offer
+from genes.arr_app.facts import ArrApi
+from genes.arr_exporter import decide
+from genes.arr_exporter.facts import Queue
+
+METRICS = "metrics-endpoint"
+DASHBOARDS = "grafana-dashboard"
+PORT = 7100
+TOPOLOGY_PORT = 9099
+
+
+def gene(*, container: str, prefix: str, app_port: int) -> Gene:
+    """`prefix` starts scraparr's settings, such as RADARR for RADARR_URL."""
+
+    # Started once the app answers. Before that it would only fail.
+    def exporter(api: ArrApi) -> Desired:
+        return decide.exporter(container, prefix, app_port, PORT, api)
+
+    def metrics(charm: Any) -> Any:
+        from charms.prometheus_k8s.v0.prometheus_scrape import (  # pyright: ignore[reportMissingImports]
+            MetricsEndpointProvider,
+        )
+
+        extended = bool(charm.config.get("extended-alert-rules", False))
+        return MetricsEndpointProvider(
+            charm,
+            relation_name=METRICS,
+            jobs=[
+                {"static_configs": [{"targets": [f"*:{PORT}"]}]},
+                {"static_configs": [{"targets": [f"*:{TOPOLOGY_PORT}"]}]},
+            ],
+            alert_rules_path=(
+                "src/prometheus_alert_rules_extended" if extended else "src/prometheus_alert_rules"
+            ),
+            # Otherwise the relation stays empty until the next update-status.
+            refresh_event=[charm.on[container].pebble_ready],
+        )
+
+    def dashboards(charm: Any) -> Any:
+        from charms.grafana_k8s.v0.grafana_dashboard import (  # pyright: ignore[reportMissingImports]
+            GrafanaDashboardProvider,
+        )
+
+        return GrafanaDashboardProvider(charm, relation_name=DASHBOARDS)
+
+    return Gene(
+        name="arr_exporter",
+        observe=decide.queue,
+        decide=(exporter, gauges),
+        offers=(
+            Offer(endpoint=METRICS, create=metrics),
+            Offer(endpoint=DASHBOARDS, create=dashboards),
+        ),
+        containers=(container,),
+    )
+
+
+def gauges(queue: Queue) -> Desired:
+    return decide.queue_gauges(queue)

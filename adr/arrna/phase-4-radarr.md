@@ -53,6 +53,8 @@ Move code out of `charmarr-lib` into these genes. A ported charm does not import
 
 Take app differences (name, port, command, API version) as arguments to `gene(...)`. Sonarr must need no new gene code.
 
+Done in its own PR, with Radarr untouched: the 12 genes under `genes/`, with unit tests that run a Radarr-like recipe on ArrNA's fakes. Charmhub libraries are imported only inside an `Offer`'s `create`, so genes do not depend on where a charm keeps its `lib/`; the Radarr suite covers them once the charm switches. Not built yet: the VPN kill switch, which Radarr does not use. The first port that uses it adds it to `vpn_client`.
+
 ## Step 3: keep these details
 
 - `config.xml` is edited, not replaced. User settings survive.
@@ -71,6 +73,14 @@ Take app differences (name, port, command, API version) as arguments to `gene(..
 3. Istio is gone: the `service-mesh`, `require-cmr-mesh`, `provide-cmr-mesh` and `istio-ingress-route` endpoints, and the `ingress-path` and `ingress-port` options. Update the charm's Terraform module too.
 4. Storage and VPN changes cause one pod restart.
 5. No waiting in hooks.
+6. Status texts and action results use ArrNA's wording, for example "Waiting for container radarr" instead of "Waiting for Pebble", and "Done" from the actions. The Radarr suite's assertions on these texts change with the switch.
+7. `rotate-api-key` no longer fails without Pebble: the secret rotates, and `config.xml` follows when the container is back.
+8. An invalid `variant` blocks with a reason, instead of silently using `standard`.
+9. The exporter starts once Radarr answers, not before.
+
+To check on the cluster during the switch: scraparr gets `http://localhost:7878` without the URL base, as today. If Radarr does not answer there with a URL base set, the exporter has never worked, and should get the URL base.
+
+The `log-level` option is read by nothing today. Decide during the switch whether to wire it to `config.xml` or drop it.
 
 ## Step 4: tests with the real image
 

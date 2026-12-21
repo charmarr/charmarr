@@ -34,7 +34,7 @@ from arrna import (
 from arrna.effects import KubeObject, Metrics, MetricSample, OpenPorts, PodPart, RunService
 from arrna.ports import HttpResponse, Memory, PortError
 from arrna.testing import App
-from genes import Key
+from example_genes import Key
 
 
 class Note(Effect):
@@ -276,7 +276,7 @@ def test_observing_an_unreachable_app_is_unknown(app: App) -> None:
 
 
 def test_base_fact_can_be_blocked(app: App) -> None:
-    from genes import AppSettings
+    from example_genes import AppSettings
 
     base = {**app.base(), AppSettings: Blocked(reason="bad config")}
 
@@ -284,7 +284,7 @@ def test_base_fact_can_be_blocked(app: App) -> None:
 
 
 def test_missing_base_fact_is_a_programming_error(app: App) -> None:
-    from genes import AppSettings
+    from example_genes import AppSettings
 
     base = {k: v for k, v in app.base().items() if k is not AppSettings}
 

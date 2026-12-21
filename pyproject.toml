@@ -49,7 +49,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["charmarr", "arrna", "genes", "_toy", "charm", "toy_harness"]
+known-first-party = ["charmarr", "arrna", "genes", "example_genes", "radarr_like", "_toy", "charm", "toy_harness"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -26,7 +26,7 @@ from arrna import (
 )
 from arrna.effects import Metrics, Publish
 from arrna.ports import Http
-from genes import APP, CLIENT
+from example_genes import APP, CLIENT
 
 
 class A(Fact): ...
