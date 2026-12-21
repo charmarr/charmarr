@@ -4,7 +4,8 @@
 """The warm process. It has loaded the charm already and forks once per hook.
 
 The parent only imports. It never asks Juju anything and starts no threads, so
-nothing can leak from one hook into the next.
+nothing can leak from one hook into the next, except remembered secrets: a hook
+that went well hands them back, so the next one need not ask Juju again.
 """
 
 import atexit
@@ -55,15 +56,18 @@ def serve(main: Callable[[], None], address: str) -> NoReturn:
             environment, streams = hook
             # Only the child holds the writing end, so reading ends when the child does.
             exited, alive = os.pipe()
+            told, tell = os.pipe()
             child = os.fork()
             if child == 0:
                 listener.close()
                 os.close(exited)
-                _run(main, connection, {**environment, **kept}, streams)
-            for fd in (alive, *streams):
+                os.close(told)
+                _run(main, connection, {**environment, **kept}, streams, tell)
+            for fd in (alive, tell, *streams):
                 os.close(fd)
             _wait(child, exited, connection)
             os.close(exited)
+            _hear(told)
 
 
 def _receive(connection: socket.socket) -> tuple[dict[str, str], list[int]] | None:
@@ -98,6 +102,22 @@ def _wait(child: int, exited: int, connection: socket.socket) -> None:
         _answer(connection, 128 + os.WTERMSIG(status))
 
 
+def _hear(told: int) -> None:
+    """Keep what the hook remembered, if it said anything. The child has left."""
+    with os.fdopen(told, "rb") as stream:
+        report = stream.read()
+    if report:
+        hooktools.keep(report)
+
+
+def _tell(tell: int) -> None:
+    # Never blocks: a report too big for the pipe arrives cut short and is dropped.
+    with suppress(OSError):
+        os.set_blocking(tell, False)
+        if report := hooktools.report():
+            os.write(tell, report)
+
+
 def _answer(connection: socket.socket, code: int) -> None:
     # If the client is gone, nobody is waiting.
     with suppress(OSError):
@@ -109,6 +129,7 @@ def _run(
     connection: socket.socket,
     environment: dict[str, str],
     streams: list[int],
+    tell: int,
 ) -> NoReturn:
     """Be the hook. Reports its own result, so it can finish even if the parent dies."""
     code = 1
@@ -119,7 +140,11 @@ def _run(
         for target, stream in enumerate(streams):
             os.dup2(stream, target)
             os.close(stream)
+        hooktools.begin()
         code = _exit_code(main)
+        # A failed hook's secret writes are undone by Juju, so what the parent has stays right.
+        if code == 0:
+            _tell(tell)
     finally:
         _answer(connection, code)
         os._exit(code)
