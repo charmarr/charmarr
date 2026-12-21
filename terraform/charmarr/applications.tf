@@ -206,8 +206,6 @@ module "radarr" {
   constraints      = var.radarr.constraints
   revision         = var.radarr.revision
   config           = var.radarr.config
-  ingress_port     = var.radarr.ingress_port
-  ingress_path     = var.radarr.ingress_path
   api_key_rotation = "monthly"
 }
 

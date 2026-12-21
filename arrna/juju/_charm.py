@@ -35,17 +35,20 @@ _NOT_FOR_THE_LOOP = (
 
 
 def express(
-    genes: Iterable[Gene],
+    genes: Iterable[Gene] | type[ops.CharmBase],
     *,
     actions: Mapping[str, PlainAction] | None = None,
     memory: str = "config",
 ) -> None:
     """Run a recipe as a charm. This is all a `charm.py` needs to call.
 
+    `genes` may also be a class from `charm_class`, with the other arguments given there.
     `actions` holds handlers for actions no gene covers.
     `memory` names the storage where `Once` remembers what it did.
     """
-    charm = charm_class(genes, actions=actions, memory=memory)
+    charm = (
+        genes if isinstance(genes, type) else charm_class(genes, actions=actions, memory=memory)
+    )
     if address := os.environ.get(ADDRESS):
         preload()
         serve(lambda: ops.main(charm), address)
@@ -143,6 +146,9 @@ class _ArrnaCharm(ops.CharmBase):
             event.fail(f"Did not rotate {action.rotates}: {open_points or 'nothing to rotate'}")
             return
         if action.reruns and self._ports()[Memory].get(action.reruns) is None:
+            if not open_points:
+                event.fail(f"Nothing to run: no gene wants {action.reruns} now")
+                return
             event.set_results({"result": f"Will run as soon as possible: {open_points}"})
             return
         result = f"Done, still open: {open_points}" if open_points else "Done"

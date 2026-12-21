@@ -653,3 +653,29 @@ def test_metrics_of_several_genes_end_up_in_one_file() -> None:
         "# HELP one First\n# TYPE one gauge\none 1.0\n"
         '# HELP two 2nd\n# TYPE two gauge\ntwo{a="x\\"y"} 2.0\n'
     )
+
+
+class Later(Fact):
+    pass
+
+
+def later() -> Later | Unknown:
+    return Unknown(reason="Waiting for the app")
+
+
+def after_later(later: Later) -> Desired:
+    return Desired()
+
+
+def test_unreachable_container_is_named_before_the_waits_it_causes() -> None:
+    service = RunService(container="c", name="s", command="/s")
+    genes = [
+        Gene(name="later", derive=later, decide=after_later),
+        Gene(name="service", decide=wants(service)),
+    ]
+    app = App("a", genes, containers=["c"])
+    base = {**app.base(), Containers: Containers(reachable=frozenset())}
+
+    report = app.run(base)
+
+    assert report.waiting == ("Waiting for container c", "Waiting for the app")

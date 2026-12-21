@@ -295,8 +295,6 @@ variable "radarr" {
     constraints    = optional(string, "arch=amd64")
     revision       = optional(number, null)
     config         = optional(map(string), {})
-    ingress_port   = optional(number, 80)
-    ingress_path   = optional(string, "")
     trash_profiles = optional(string, "")
   })
   default = {}

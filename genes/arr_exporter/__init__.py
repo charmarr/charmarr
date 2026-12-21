@@ -55,7 +55,7 @@ def gene(*, container: str, prefix: str, app_port: int) -> Gene:
         observe=decide.queue,
         decide=(exporter, gauges),
         offers=(
-            Offer(endpoint=METRICS, create=metrics),
+            Offer(endpoint=METRICS, create=metrics, options=("extended-alert-rules",)),
             Offer(endpoint=DASHBOARDS, create=dashboards),
         ),
         containers=(container,),

@@ -4,8 +4,21 @@
 import copy
 
 from _toy import RECIPE
+from arrna import Gene, Offer
 from arrna.juju import manifest_problems, removed_endpoints
 from toy_harness import MANIFEST
+
+
+def test_options_read_by_a_library_count_as_used() -> None:
+    offer = Offer(endpoint="backend", create=lambda charm: None, options=("greeting", "extra"))
+    genes = [*RECIPE, Gene(name="library", offers=(offer,))]
+    manifest = copy.deepcopy(MANIFEST)
+    del manifest["requires"]["backend"]
+    manifest["requires"]["backend"] = {"interface": "x"}
+
+    assert manifest_problems(genes, manifest, actions=["ping"]) == [
+        "config option extra is not in the manifest"
+    ]
 
 
 def test_toy_matches_its_manifest() -> None:

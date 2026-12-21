@@ -117,3 +117,17 @@ def test_only_opt_adds_the_runtime(repo: Path, monkeypatch: pytest.MonkeyPatch) 
     assert dispatch(opt=False) == "normal"
     name, version = dispatch(opt=True).split()
     assert (name, len(version)) == ("fast", 16)
+
+
+def test_charm_without_arrna_packs_but_gets_no_runtime(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def charmcraft(command: list[str], cwd: Path, check: bool) -> None:
+        (cwd / "a.charm").write_text("packed")
+
+    monkeypatch.setattr(build.subprocess, "run", charmcraft)
+    monkeypatch.setattr(build.stage, "__defaults__", (repo,))
+
+    assert [f.name for f in build.pack(repo / "charms/a")] == ["a.charm"]
+    with pytest.raises(SystemExit, match="cannot get the fast runtime"):
+        build.pack(repo / "charms/a", opt=True)

@@ -1,7 +1,7 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, SecretStr
 
@@ -26,6 +26,7 @@ class ArrApiKey(CredentialFact):
 
 class ArrSettings(Settings):
     timezone: str = "Etc/UTC"
+    log_level: Literal["trace", "debug", "info", "warn", "error"] = "info"
 
 
 class ArrApi(Fact):

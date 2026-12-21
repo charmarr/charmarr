@@ -77,10 +77,28 @@ Done in its own PR, with Radarr untouched: the 12 genes under `genes/`, with uni
 7. `rotate-api-key` no longer fails without Pebble: the secret rotates, and `config.xml` follows when the container is back.
 8. An invalid `variant` blocks with a reason, instead of silently using `standard`.
 9. The exporter starts once Radarr answers, not before.
+10. `log-level` is written to `config.xml` and restarts Radarr when it changes. It used to be read by nothing, so Radarr kept its own default, `debug`. A level chosen in Radarr's UI is now overwritten by the option, whose default is `info`.
+11. A download client is updated only when Radarr shows something different, or when the charm wrote a different version last time. Radarr shows `********` in place of a stored API key or password, so comparing those fields marked every client as changed. Today's charm has the same fault: it rewrites every client on every hook.
 
-To check on the cluster during the switch: scraparr gets `http://localhost:7878` without the URL base, as today. If Radarr does not answer there with a URL base set, the exporter has never worked, and should get the URL base.
+Done in its own PR: `charm.py` is the recipe, `src/_radarr/` and the Istio libraries are gone, and the charm no longer depends on `charmarr-lib`. The Radarr suite passes on it, with the assertions on wording updated as in changes 6 and 7. The integration tests pack through `tools/build.py`, since charmcraft alone leaves out `arrna/` and the genes.
 
-The `log-level` option is read by nothing today. Decide during the switch whether to wire it to `config.xml` or drop it.
+Checked on ck8s with locally packed charms, on 2026-12-22:
+
+- Upgrade from `latest/edge` (revision 34): the same secret and key, and Radarr answers with it. The only change in `config.xml` is `LogLevel`, from `debug` to `info`.
+- Fresh deploy with storage and SABnzbd: active in about a minute, the client registered with the app's name as its category, and `config.xml` owned by the storage user.
+- Removing the last download client removes it from Radarr.
+- scraparr reads Radarr at `http://localhost:7878` with a URL base set, so it needs no URL base.
+- `update-status` run in the unit, median of five, after a hook that changed nothing:
+
+| Download clients | Today's charm | New, plain build | New, opt build |
+| --- | --- | --- | --- |
+| 0 | 1340 ms | 530 ms | 136 ms |
+| 1 | 1750 ms | | 172 ms |
+| 2 | 1720 ms | | 199 ms |
+| 3 | 1850 ms | | 243 ms |
+
+  Before change 11, the opt build took 260, 312 and 352 ms with one to three clients: every hook rewrote every client and ran all four passes. What is left per client, about 35 ms, is Juju answering `secret-get` for that client's secret. The runtime remembers secrets for one hook only, which phase 3b changes next.
+- Not checked: the VPN, because this machine has no WireGuard key, and ingress through Traefik. The unit tests cover both, and CI's integration tests cover ingress.
 
 ## Step 4: tests with the real image
 
@@ -97,9 +115,9 @@ If the PR changes files under `terraform/`, also add the epic to the branches in
 
 ## Done when
 
-- [ ] Step 1's tests pass on the new charm.
-- [ ] A second run writes nothing, asserted with the fakes.
+- [x] Step 1's tests pass on the new charm.
+- [x] A second run writes nothing, asserted with the fakes.
 - [ ] The real-image job is green.
 - [ ] On ck8s with a locally packed charm: fresh deploy with storage, VPN and a download client goes active, and an upgrade from `latest/edge` keeps the API key and settings.
-- [ ] Hook times are compared with the phase 1 table. Today 1400 ms, and 281 ms with only the runtime. Target when nothing changed: under 200 ms.
-- [ ] The old Radarr code is deleted, and `charm.py` is a recipe.
+- [x] Hook times are compared with the phase 1 table. Today 1400 ms, and 281 ms with only the runtime. Target when nothing changed: under 200 ms. Measured: 530 ms plain, 136 ms opt, 243 ms opt with three download clients.
+- [x] The old Radarr code is deleted, and `charm.py` is a recipe.

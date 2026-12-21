@@ -101,7 +101,7 @@ class FakeArr:
             case "GET", ["queue"]:
                 return _ok({"records": self.queue})
             case "GET", ["downloadclient"]:
-                return _ok(list(self.clients.values()))
+                return _ok([masked(client) for client in self.clients.values()])
             case "POST", ["downloadclient"]:
                 number = next(self._ids)
                 self.clients[number] = {**body, "id": number}
@@ -118,6 +118,18 @@ class FakeArr:
                 self.folders.append({"id": next(self._ids), **body})
                 return _ok(self.folders[-1])
         return HttpResponse(status=404)
+
+
+# Radarr never shows a stored secret back.
+SECRET_FIELDS = ("apiKey", "password")
+
+
+def masked(client: dict[str, Any]) -> dict[str, Any]:
+    fields = [
+        {**field, "value": "********"} if field["name"] in SECRET_FIELDS else field
+        for field in client.get("fields", [])
+    ]
+    return {**client, "fields": fields}
 
 
 def _ok(body: Any) -> HttpResponse:
