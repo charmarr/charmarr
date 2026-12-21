@@ -10,6 +10,7 @@ import pytest
 from ops import testing
 
 import arrna.juju._charm as adapter
+import arrna.juju.secrets as secrets
 from _toy import RECIPE
 from arrna import Active, Desired, Fact, Gene, Offer, Report
 from arrna.juju import charm_class
@@ -300,7 +301,7 @@ def test_unreadable_own_secret_fails_the_hook_instead_of_replacing_it(
     def fail(*_: object, **__: object) -> None:
         raise ops.ModelError("controller is busy")
 
-    monkeypatch.setattr(ops.Secret, "get_content", fail)
+    monkeypatch.setattr(secrets, "_latest", fail)
 
     with pytest.raises(testing.errors.UncaughtCharmError):
         toy.run(toy.context.on.update_status(), state)

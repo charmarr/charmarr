@@ -55,7 +55,7 @@ class JujuSecrets:
 
     def id(self, label: str) -> str:
         if label not in self._ids:
-            self._ids[label] = self._charm.model.get_secret(label=label).get_info().id
+            self._ids[label] = self._info(label).id
         return self._ids[label]
 
     def grant(self, label: str, relation: ops.Relation) -> None:
@@ -66,20 +66,24 @@ class JujuSecrets:
         for label, credential in self._credentials.items():
             if credential.rotation is None or label in self.written or not self.read(label):
                 continue
-            secret = self._charm.model.get_secret(label=label)
-            info = secret.get_info()
+            info = self._info(label)
             self._ids[label] = info.id
             wanted = self._policy(label)
             if (info.rotation or ops.SecretRotate.NEVER) != wanted:
-                secret.set_info(rotate=wanted)
+                self._charm.model.get_secret(label=label).set_info(rotate=wanted)
                 logger.info("Rotation of %s is now %s", label, wanted.value)
 
     def _fetch(self, label: str) -> Mapping[str, str] | None:
         # Any other error must fail the hook. Treating it as "missing" would replace the secret.
         try:
-            return self._charm.model.get_secret(label=label).get_content(refresh=True)
+            return _latest(self._charm.model, label=label)
         except ops.SecretNotFoundError:
             return None
+
+    def _info(self, label: str) -> ops.SecretInfo:
+        # Not through get_secret, which reads the content as well.
+        backend = self._charm.model._backend  # pyright: ignore[reportPrivateUsage]
+        return backend.secret_info_get(label=label)
 
     def _policy(self, label: str) -> ops.SecretRotate:
         option = self._credentials[label].rotation
@@ -90,6 +94,17 @@ class JujuSecrets:
 def read_shared(model: ops.Model, secret_id: str) -> Mapping[str, str] | None:
     """Read a secret someone shared with us. None if it is gone or not granted."""
     try:
-        return model.get_secret(id=secret_id).get_content(refresh=True)
+        return _latest(model, id=secret_id)
     except (ops.SecretNotFoundError, ops.ModelError):
         return None
+
+
+def _latest(
+    model: ops.Model, *, id: str | None = None, label: str | None = None
+) -> Mapping[str, str]:
+    """Read a secret with one question to Juju. Each takes about 20 ms.
+
+    `get_secret(...).get_content(refresh=True)` asks twice.
+    """
+    backend = model._backend  # pyright: ignore[reportPrivateUsage]
+    return backend.secret_get(id=id, label=label, refresh=True)

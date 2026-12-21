@@ -108,7 +108,7 @@ The charm and Radarr containers were each limited with cgroup `cpu.max` (2 ms an
 
 The Juju controller and Kubernetes ran at full speed, and only one charm was tested at a time.
 
-**Conclusion:** stay with Python. Most of the gain comes from ArrNA's design, not the language. Reconsider only if very slow machines become a main target. The lean Python number is the target to aim for. Sources are in `phase-1-prototype/rust/`.
+**Conclusion:** stay with Python. Most of the gain comes from ArrNA's design, not the language. Reconsider only if very slow machines become a main target. The lean Python number is the target to aim for. Sources are in `phase-1-prototype/rust/` at commit `37d5b3d`.
 
 ## Pod restarts are the slowest thing left
 
@@ -141,4 +141,4 @@ kubectl exec radarr-0 -c radarr -- sh -c \
   'PEBBLE_SOCKET=/charm/container/pebble.socket /charm/bin/pebble notify charmarr.io/ping'
 ```
 
-The tunnel was a WireGuard server in its own pod, cut with `ip link set wg0 down`. The prototype is in [phase-1-prototype](phase-1-prototype/README.md).
+The tunnel was a WireGuard server in its own pod, cut with `ip link set wg0 down`. The prototype was deleted after phase 3b. It is in git at commit `37d5b3d`, in `adr/arrna/phase-1-prototype/`.

@@ -4,6 +4,7 @@
 """Builds the charm class. Every Juju event runs the same loop, once per hook."""
 
 import logging
+import os
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, ClassVar
 
@@ -13,7 +14,8 @@ from arrna._recipe import Recipe
 from arrna.contract import Action, Gene, Identity, Report
 from arrna.engine import build, evaluate, run, teardown
 from arrna.juju.facts import JujuFacts
-from arrna.juju.ports import real_ports
+from arrna.juju.ports import preload, real_ports
+from arrna.juju.runtime.warm import ADDRESS, serve
 from arrna.juju.secrets import JujuSecrets
 from arrna.juju.status import statuses
 from arrna.ports import Memory
@@ -43,7 +45,11 @@ def express(
     `actions` holds handlers for actions no gene covers.
     `memory` names the storage where `Once` remembers what it did.
     """
-    ops.main(charm_class(genes, actions=actions, memory=memory))
+    charm = charm_class(genes, actions=actions, memory=memory)
+    if address := os.environ.get(ADDRESS):
+        preload()
+        serve(lambda: ops.main(charm), address)
+    ops.main(charm)
 
 
 def charm_class(

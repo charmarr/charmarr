@@ -30,6 +30,7 @@ from arrna.effects import (
     EnsureDir,
     EnsureOwner,
     EnsureUser,
+    HttpProbe,
     KubeObject,
     Metrics,
     MetricSample,
@@ -38,6 +39,7 @@ from arrna.effects import (
     Publish,
     ReadyCheck,
     RunService,
+    Watch,
     WriteFile,
 )
 from arrna.ports import Files, Http
@@ -109,6 +111,7 @@ def web(key: ApiKey, settings: WebSettings) -> Desired:
             gid=UID,
             restart_on=(key.api_key,),
         ),
+        Watch(container="web", name="web", probe=HttpProbe(port=PORT, path="/index.html")),
         OpenPorts(ports=(PORT,)),
     )
 

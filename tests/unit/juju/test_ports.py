@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import httpx
@@ -146,7 +147,7 @@ def test_failing_command_is_a_result() -> None:
 
 def test_background_process_is_started_once_and_replaced_when_it_changes(tmp_path: Path) -> None:
     first, second = ([sys.executable, "-c", f"import time; time.sleep({n})"] for n in (60, 61))
-    process = LocalProcess(tmp_path)
+    process = LocalProcess(tmp_path, "app/0")
 
     def pid() -> int:
         return json.loads((tmp_path / "job.pid").read_text())["pid"]
@@ -155,11 +156,13 @@ def test_background_process_is_started_once_and_replaced_when_it_changes(tmp_pat
         assert process.ensure("job", first)
         _wait_until_started(pid())
         original = pid()
-        assert not LocalProcess(tmp_path).ensure("job", first)
+        assert not LocalProcess(tmp_path, "app/0").ensure("job", first)
 
         assert process.ensure("job", second)
         assert pid() != original
-        assert os.waitpid(original, 0)[0] == original
+        with suppress(ChildProcessError):  # Python may have collected it already.
+            os.waitpid(original, 0)
+        assert not Path(f"/proc/{original}").exists()
     finally:
         os.kill(pid(), 9)
         os.waitpid(pid(), 0)
@@ -173,7 +176,7 @@ def _wait_until_started(pid: int) -> None:
 
 
 def test_file_is_only_written_when_it_changes(tmp_path: Path) -> None:
-    process = LocalProcess(tmp_path / "new")
+    process = LocalProcess(tmp_path / "new", "app/0")
 
     assert process.write("f", "x")
     assert not process.write("f", "x")

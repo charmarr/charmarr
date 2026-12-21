@@ -87,6 +87,11 @@ class Exec(Port, Protocol):
 class Services(Port, Protocol):
     """The process manager of a workload container."""
 
+    @property
+    def wake_command(self) -> tuple[str, ...]:
+        """A command that runs the loop again, from inside a workload container."""
+        ...
+
     def plan(self, container: str) -> Mapping[str, Any]:
         """Return the effective plan, with `services` and `checks`."""
         ...
@@ -125,6 +130,11 @@ class Kube(Port, Protocol):
 
 class Process(Port, Protocol):
     """Background processes and small files next to the charm code."""
+
+    @property
+    def wake_command(self) -> tuple[str, ...]:
+        """A command that runs the loop again, from a background process."""
+        ...
 
     def write(self, name: str, content: str) -> bool:
         """Return True if the content changed."""

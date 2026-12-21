@@ -66,4 +66,4 @@ Also record how much of each hook is Juju itself, by timing a charm that does no
 
 - [x] `phase-1-findings.md` exists here with every answer, the commands used and the filled table.
 - [x] It names the chosen wake-up mechanism and pod rule.
-- [x] No experiment code is used. The prototype in `phase-1-prototype/` is reference for phase 3b, which deletes it.
+- [x] No experiment code is used. The prototype was reference for phase 3b, which deleted it.

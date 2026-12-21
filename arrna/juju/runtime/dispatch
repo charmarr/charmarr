@@ -1,0 +1,5 @@
+#!/bin/sh
+# Hands the hook to the warm process. Put here by tools/build.py, which kept the
+# normal one as dispatch-plain.
+here="${0%/*}"
+exec python3 -I -S "$here/src/arrna/juju/runtime/client.py" "$here" BUILD_ID
