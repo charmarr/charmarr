@@ -3,6 +3,7 @@
 
 """Handlers for the common effects. Each reads first and writes only the difference."""
 
+import shlex
 import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -17,6 +18,7 @@ from arrna.effects import (
     EnsureDir,
     EnsureOwner,
     EnsureUser,
+    HttpProbe,
     KubeObject,
     Metrics,
     OpenPorts,
@@ -24,6 +26,7 @@ from arrna.effects import (
     Publish,
     ReadyCheck,
     RunService,
+    Watch,
     WriteFile,
 )
 from arrna.ports import Files, Kube, Process, Relations, Services, Unit
@@ -31,6 +34,7 @@ from arrna.ports import Files, Kube, Process, Relations, Services, Unit
 METRICS_PORT = 9099
 METRICS_FILE = "metrics.prom"
 _METRICS_SERVER = Path(__file__).resolve().with_name("_metrics_server.py")
+_WATCH_SCRIPT = Path(__file__).resolve().with_name("_watch.sh")
 RESTART_KEY = "__ARRNA_RESTART_ON"
 
 
@@ -324,6 +328,32 @@ def ready_check(effect: ReadyCheck, services: Services) -> bool:
     return True
 
 
+def watch(effect: Watch, services: Services, process: Process) -> bool:
+    name = f"{effect.name}-watch"
+    if not effect.container:
+        return process.ensure(name, _watch_command(effect, process.wake_command))
+    service = RunService(
+        container=effect.container,
+        name=name,
+        command=shlex.join(_watch_command(effect, services.wake_command)),
+    )
+    return run_service(service, services)
+
+
+def _watch_command(effect: Watch, wake: tuple[str, ...]) -> tuple[str, ...]:
+    script = _WATCH_SCRIPT.read_text()
+    port, probe = "", ()
+    if isinstance(effect.probe, HttpProbe):
+        # The kernel lists ports in hexadecimal.
+        port = f"{effect.probe.port:04X}"
+        probe = (f"http://localhost:{effect.probe.port}{effect.probe.path}",)
+    else:
+        probe = effect.probe.command
+    # A changed value changes the command, and that restarts it.
+    version = fingerprint(effect.restart_on)
+    return ("sh", "-c", script, version, port, str(len(wake)), *wake, *probe)
+
+
 HANDLERS: Mapping[type[Effect], Function | Handler] = {
     Publish: Handler(apply=publish, remove=unpublish),
     OpenPorts: open_ports,
@@ -336,4 +366,5 @@ HANDLERS: Mapping[type[Effect], Function | Handler] = {
     WriteFile: Handler(apply=write_file, remove=remove_file),
     RunService: run_service,
     ReadyCheck: ready_check,
+    Watch: watch,
 }

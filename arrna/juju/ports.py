@@ -12,7 +12,8 @@ import subprocess
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from functools import cached_property
+from functools import cache, cached_property
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -47,13 +48,26 @@ for _library in ("httpx", "httpcore"):
     logging.getLogger(_library).setLevel(logging.WARNING)
 
 
+@cache
+def tls() -> ssl.SSLContext:
+    """Loading the certificates takes longer than most requests, so do it once."""
+    return httpx.create_ssl_context()
+
+
+def preload() -> None:
+    """Load what `httpx` would otherwise load during the first request."""
+    tls()
+    for module in ("httpcore", "encodings.idna"):
+        import_module(module)
+
+
 class RealHttp:
     def __init__(self, timeout: float = 5) -> None:
         self._timeout = timeout
 
     @cached_property
     def _client(self) -> httpx.Client:
-        return httpx.Client(timeout=self._timeout)
+        return httpx.Client(timeout=self._timeout, verify=tls())
 
     def request(
         self,
@@ -151,6 +165,14 @@ class PebbleExec(_Pebble):
 
 
 class PebbleServices(_Pebble):
+    wake_command = (
+        "env",
+        "PEBBLE_SOCKET=/charm/container/pebble.socket",
+        "/charm/bin/pebble",
+        "notify",
+        "arrna.internal/watch",
+    )
+
     def plan(self, container: str) -> Mapping[str, Any]:
         with self._container(container, "read the plan") as c:
             return c.get_plan().to_dict()
@@ -294,8 +316,10 @@ def plural(kind: str) -> str:
 class LocalProcess:
     """Background processes in the charm container. They end with the pod."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, unit: str) -> None:
         self._folder = folder
+        hook = "JUJU_DISPATCH_PATH=hooks/update-status ./dispatch"
+        self.wake_command = ("juju-exec", unit, hook)
 
     def write(self, name: str, content: str) -> bool:
         file = self._folder / name
@@ -446,7 +470,7 @@ def real_ports(charm: ops.CharmBase, secrets: JujuSecrets, memory: str) -> dict[
         Exec: PebbleExec(charm.unit),
         Services: PebbleServices(charm.unit),
         Kube: RealKube(),
-        Process: LocalProcess(charm.charm_dir / ".arrna"),
+        Process: LocalProcess(charm.charm_dir / ".arrna", charm.unit.name),
         Relations: JujuRelations(charm, secrets),
         Secrets: secrets,
         Unit: JujuUnit(charm.unit),

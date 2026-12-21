@@ -231,23 +231,38 @@ class ReadyCheck(ContainerEffect):
 
 
 class HttpProbe(BaseModel, frozen=True):
+    """Whether a local URL answers without an error. Needs curl or wget."""
+
     port: int
     path: str = "/"
 
 
 class CommandProbe(BaseModel, frozen=True):
+    """Whether a command succeeds. Give the command its own short timeout."""
+
     command: tuple[str, ...]
 
 
-class Watch(ContainerEffect):
-    """Wake the charm whenever the answer to `probe` changes."""
+class Watch(Effect):
+    """Wake the charm whenever the answer to `probe` changes.
+
+    Tests every second, starting with the first answer. An `HttpProbe` also notices
+    an app that restarted between two tests. Without a `container` the probe runs
+    next to the charm. Give it the app's `restart_on` if the charm has to look again
+    after a restart that a `CommandProbe` cannot see.
+    """
 
     phase = Phase.SERVICES
     inert = True
 
     name: str
     probe: HttpProbe | CommandProbe
+    container: str = ""
     restart_on: tuple[Any, ...] = ()
+
+    @property
+    def runs_in(self) -> str | None:
+        return self.container or None
 
     @property
     def key(self) -> str:

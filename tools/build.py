@@ -9,6 +9,7 @@ Charmcraft only sees the charm's own directory, so everything is copied into
 
     tools/build.py charms/radarr-k8s          pack, and put the .charm next to charmcraft.yaml
     tools/build.py --hash charms/radarr-k8s   print a hash that changes when the charm does
+    tools/build.py --plain charms/radarr-k8s  pack without the fast runtime, to find out whose bug it is
 """
 
 import argparse
@@ -16,8 +17,11 @@ import ast
 import hashlib
 import shutil
 import subprocess
+import zipfile
+from copy import copy
 from pathlib import Path
 
+RUNTIME = Path("src/arrna/juju/runtime/dispatch")
 ROOT = Path(__file__).resolve().parent.parent
 LEFT_OUT = shutil.ignore_patterns(
     "*.charm", ".*", "__pycache__", "*.egg-info", "tests", "terraform", "tox.ini", "htmlcov"
@@ -79,9 +83,29 @@ def content_hash(folder: Path) -> str:
     return digest.hexdigest()
 
 
-def pack(charm: Path) -> list[Path]:
+def add_runtime(packed: Path, script: str) -> None:
+    """Put `script` in front of charmcraft's dispatch, which stays as dispatch-plain."""
+    draft = packed.with_suffix(".new")
+    with (
+        zipfile.ZipFile(packed) as old,
+        zipfile.ZipFile(draft, "w", zipfile.ZIP_DEFLATED) as new,
+    ):
+        for entry in old.infolist():
+            content = old.read(entry)
+            if entry.filename == "dispatch":
+                new.writestr(copy(entry), script)
+                entry.filename = "dispatch-plain"
+            new.writestr(entry, content)
+    draft.replace(packed)
+
+
+def pack(charm: Path, *, plain: bool = False) -> list[Path]:
     staged = stage(charm)
+    script = (staged / RUNTIME).read_text().replace("BUILD_ID", content_hash(staged)[:16])
     subprocess.run(["charmcraft", "pack"], cwd=staged, check=True)
+    if not plain:
+        for file in staged.glob("*.charm"):
+            add_runtime(file, script)
     return [Path(shutil.move(file, charm / file.name)) for file in sorted(staged.glob("*.charm"))]
 
 
@@ -89,6 +113,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("charm", type=Path, help="directory with charmcraft.yaml")
     parser.add_argument("--hash", action="store_true", help="only print the content hash")
+    parser.add_argument("--plain", action="store_true", help="leave out the fast runtime")
     options = parser.parse_args()
     charm = options.charm.resolve()
     if not (charm / "charmcraft.yaml").exists():
@@ -96,7 +121,7 @@ def main() -> None:
     if options.hash:
         print(content_hash(stage(charm)))
         return
-    for file in pack(charm):
+    for file in pack(charm, plain=options.plain):
         print(file)
 
 

@@ -33,7 +33,7 @@ class Toy:
         self.process = FakeProcess()
         monkeypatch.setattr(real, "RealHttp", lambda: self.http)
         monkeypatch.setattr(real, "RealKube", lambda: self.kube)
-        monkeypatch.setattr(real, "LocalProcess", lambda folder: self.process)
+        monkeypatch.setattr(real, "LocalProcess", lambda folder, unit: self.process)
         monkeypatch.setattr(real.PebbleFiles, "owner", lambda *_: (1234, 1234))
         monkeypatch.setattr(real.PebbleFiles, "make_dir", lambda *_, **__: None)
         self.context = testing.Context(

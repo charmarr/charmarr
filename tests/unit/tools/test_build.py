@@ -2,6 +2,7 @@
 # See LICENSE file for licensing details.
 
 import importlib.util
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -72,3 +73,47 @@ def test_missing_gene_is_an_error(repo: Path) -> None:
 
     with pytest.raises(SystemExit, match="genes/nope, which does not exist"):
         build.stage(repo / "charms/a", repo)
+
+
+def test_runtime_goes_in_front_of_the_normal_dispatch(tmp_path: Path) -> None:
+    packed = tmp_path / "a.charm"
+    with zipfile.ZipFile(packed, "w") as charm:
+        entry = zipfile.ZipInfo("dispatch")
+        entry.external_attr = 0o755 << 16
+        charm.writestr(entry, "normal")
+        charm.writestr("src/charm.py", "code")
+
+    build.add_runtime(packed, "fast")
+
+    with zipfile.ZipFile(packed) as charm:
+        content = {entry.filename: charm.read(entry) for entry in charm.infolist()}
+        modes = {charm.getinfo(n).external_attr >> 16 for n in ("dispatch", "dispatch-plain")}
+    assert content == {
+        "dispatch": b"fast",
+        "dispatch-plain": b"normal",
+        "src/charm.py": b"code",
+    }
+    assert modes == {0o755}
+
+
+def test_plain_leaves_the_runtime_out(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    script = repo / "arrna/juju/runtime/dispatch"
+    script.parent.mkdir(parents=True)
+    script.write_text("fast BUILD_ID")
+
+    def charmcraft(command: list[str], cwd: Path, check: bool) -> None:
+        with zipfile.ZipFile(cwd / "a.charm", "w") as charm:
+            charm.writestr("dispatch", "normal")
+
+    def dispatch(*, plain: bool) -> str:
+        [file] = build.pack(repo / "charms/a", plain=plain)
+        with zipfile.ZipFile(file) as charm:
+            return charm.read("dispatch").decode()
+
+    monkeypatch.setattr(build.subprocess, "run", charmcraft)
+    monkeypatch.setattr(build, "ROOT", repo)
+    monkeypatch.setattr(build.stage, "__defaults__", (repo,))
+
+    assert dispatch(plain=True) == "normal"
+    name, version = dispatch(plain=False).split()
+    assert (name, len(version)) == ("fast", 16)

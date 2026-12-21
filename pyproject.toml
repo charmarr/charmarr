@@ -1,3 +1,8 @@
+[project]
+name = "charmarr"
+version = "0"
+requires-python = ">=3.12"
+
 [tool.uv]
 package = false
 
@@ -74,6 +79,10 @@ reportIncompatibleMethodOverride = true
 reportIncompatibleVariableOverride = true
 reportUntypedFunctionDecorator = false
 reportUntypedClassDecorator = false
+
+[tool.coverage.run]
+# These run as processes of their own. tests/unit/runtime/test_warm.py covers them.
+omit = ["arrna/juju/runtime/client.py", "arrna/juju/runtime/warm.py"]
 
 [tool.coverage.report]
 exclude_lines = [

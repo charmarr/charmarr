@@ -114,6 +114,8 @@ class FakeExec:
 
 
 class FakeServices:
+    wake_command = ("wake",)
+
     def __init__(self) -> None:
         self.plans: dict[str, dict[str, dict[str, Any]]] = {}
         self.up: set[tuple[str, str]] = set()
@@ -241,6 +243,8 @@ def _merge_list(target: list[Any], patch: list[Mapping[str, Any]]) -> list[Any]:
 
 
 class FakeProcess:
+    wake_command = ("wake",)
+
     def __init__(self) -> None:
         self.files: dict[str, str] = {}
         self.commands: dict[str, tuple[str, ...]] = {}
