@@ -68,6 +68,7 @@ def serve(main: Callable[[], None], address: str) -> NoReturn:
 
 def _receive(connection: socket.socket) -> tuple[dict[str, str], list[int]] | None:
     try:
+        connection.sendall(b"1")  # Ready. Without this, the client looks for another way.
         size, streams, _, _ = socket.recv_fds(connection, 4, 3)
         with connection.makefile("rb") as stream:
             wanted = int.from_bytes(size, "big")

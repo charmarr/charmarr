@@ -141,6 +141,19 @@ def test_a_killed_warm_process_is_replaced(charm: Charm) -> None:
     assert charm.starts() == 2
 
 
+def test_a_stuck_warm_process_is_replaced_and_never_runs_the_hook(charm: Charm) -> None:
+    charm.run("ok")
+    [pid] = charm.warm()
+    os.kill(pid, signal.SIGSTOP)
+
+    code, out, err = charm.run("ok")
+
+    assert (code, out) == (0, "ok clean input\n")
+    assert "stuck, replacing it" in err
+    assert pid not in charm.warm()
+    assert charm.starts() == 2
+
+
 def test_a_crashed_hook_fails_and_the_next_one_works(charm: Charm) -> None:
     assert charm.run("crash")[0] == 128 + signal.SIGKILL
     assert charm.run("ok")[0] == 0

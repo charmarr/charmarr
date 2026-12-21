@@ -2,7 +2,7 @@
 
 **Suggested model:** Opus 5.5: process handling and an undocumented protocol.
 
-**Goal:** every charm built with ArrNA is fast without doing anything for it. No gene, recipe or `charm.py` mentions this runtime.
+**Goal:** every charm built with ArrNA can be fast without doing anything for it. No gene, recipe or `charm.py` mentions this runtime. Users opt in by choosing an `-opt` track, see phase 7.
 
 **Needs:** `arrna/juju/` from phase 3 and the numbers in `phase-1-findings.md`.
 
@@ -24,6 +24,7 @@ arrna/_watch.sh  the watcher behind `Watch`
 
 - `dispatch` runs `client.py`, which sends the environment and its stdin, stdout and stderr to the warm process over a Unix socket. The warm process forks, the child runs the hook, and the exit code comes back.
 - **No warm process?** Start one, wait until it has loaded, and hand it the hook. Nothing is loaded twice, so the first hook of a pod gets faster too. If it does not start, run the hook the normal way.
+- **The warm process is stuck?** It gets a hook only after it has said it is ready. If it does not within 5 seconds, it is killed and replaced. So a process that recovers late has nothing to run, and the hook runs once.
 - The warm process is charmcraft's own `dispatch`, kept as `dispatch-plain`, run with the variable `ARRNA_WARM`. `express` then serves hooks instead of running one. So its environment cannot differ from a normal hook's.
 - The child reports its own exit code. **If the parent dies during a hook, the hook still finishes, once.** If both die, exit with an error so Juju retries. Never run the same hook twice silently.
 - If Juju cancels a hook or an action, the child is stopped as well.
@@ -71,13 +72,13 @@ Watch(name="tunnel", container="gluetun", probe=CommandProbe(command=("wget", "-
 
 Reading in parallel was tested and dropped: it saved only 8 ms.
 
-## Turning it off
+## Turning it on
 
-`tools/build.py --plain` packs a charm without layers 1 and 2. Use it to find out whether a bug is ours or the runtime's.
+`tools/build.py --opt` packs a charm with layers 1 and 2. Without it, the charm runs the usual `ops` way. Comparing both tells whether a bug is ours or the runtime's.
 
 ## Tests
 
-- The same toy charm gives the same relation data, status and exit codes with the runtime and with `--plain`.
+- The same toy charm gives the same relation data, status and exit codes with and without the runtime.
 - For each hook tool we use, the socket answer equals the real command's: output, errors and exit code.
 - Fallbacks: no warm process, warm process killed while idle, killed during a hook, unknown protocol reply before and after a write.
 - State set in one hook is not visible in the next.
@@ -96,7 +97,7 @@ Reading in parallel was tested and dropped: it saved only 8 ms.
 
 On 2026-12-21, with Juju 3.6.28 and `ops` 3.11, `update-status` with nothing to change. Juju's own 0.2 s per hook comes on top.
 
-| Charm | `--plain` | With the runtime |
+| Charm | Without | With the runtime (`--opt`) |
 | --- | --- | --- |
 | Empty recipe | 240 ms | 31 ms |
 | Toy charm | 450 ms | 80 ms |
