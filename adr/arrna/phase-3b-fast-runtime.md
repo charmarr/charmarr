@@ -36,7 +36,8 @@ arrna/_watch.sh  the watcher behind `Watch`
 ## Layer 2: hook tools without processes
 
 - Replace the calls where every `ops` version makes them: `subprocess.run`, for known hook tool names only. Patching `ops` internals broke between 2.23 and 3.11.
-- Remember secrets for the length of one hook. Juju takes about 20 ms for each, against 0.2 ms for most other questions. A secret write clears them. `is-leader` is never remembered, because Juju may change the answer during a hook.
+- Remember secrets. Juju takes about 20 to 30 ms for each, against 0.2 ms for most other questions. A secret write clears them all, and a `--refresh` clears what was remembered about that secret. `is-leader` is never remembered, because Juju may change the answer during a hook.
+- Keep remembered secrets from one hook into the next. A hook that ends well hands them back to the warm process, so the next fork starts with them. A failed hook hands back nothing, since Juju undoes its writes. Everything is forgotten at the start of `secret-changed`, `secret-rotate`, `secret-expired`, `secret-remove`, `config-changed`, `upgrade-charm`, `leader-elected` and every `-relation-departed` and `-relation-broken` hook, and once an hour, in case Juju changes a secret without telling the charm. Added with the Radarr port, where each download client cost a `secret-get` in every hook: on ck8s, three clients went from 243 ms to 127 ms, and a new revision of a client's secret reached Radarr in its `secret-changed` hook.
 - Read a secret's content with one question. The public `ops` way asks twice.
 - On an unknown reply, switch to the real commands for the rest of the hook and log one warning.
 - **Fix from the prototype:** if a *write* was already sent, do not repeat it. Fail the hook instead, even if a library swallowed the error. Juju then discards everything the hook wrote.

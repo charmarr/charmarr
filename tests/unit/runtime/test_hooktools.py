@@ -53,14 +53,18 @@ class Juju:
     def _serve(self) -> None:
         while True:
             connection, _ = self._listener.accept()
-            with connection:
-                while question := connection.recv(1 << 20):
-                    self.questions.append(question)
-                    if not (answer := self.answers.pop(0) if self.answers else HANGUP):
-                        break
-                    connection.sendall(answer)
-                    if not self.answers:
-                        connection.shutdown(socket.SHUT_WR)
+            # Each hook has its own connection, and an earlier one may still be open.
+            threading.Thread(target=self._answer, args=(connection,), daemon=True).start()
+
+    def _answer(self, connection: socket.socket) -> None:
+        with connection:
+            while question := connection.recv(1 << 20):
+                self.questions.append(question)
+                if not (answer := self.answers.pop(0) if self.answers else HANGUP):
+                    break
+                connection.sendall(answer)
+                if not self.answers:
+                    connection.shutdown(socket.SHUT_WR)
 
 
 @pytest.fixture
@@ -87,6 +91,11 @@ def started(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 @pytest.fixture
 def tools(juju: Juju, started: list[list[str]]) -> HookTools:
     return HookTools()
+
+
+def first(output: bytes) -> bytes:
+    """What Juju sends for the first call on a connection: the types, then the answer."""
+    return HEAD_TYPE + gob.struct(64, ["Jujuc.Main", 1]) + BODY_TYPE + gob.struct(65, [0, output])
 
 
 def answer(number: int, output: bytes) -> bytes:
@@ -154,6 +163,66 @@ def test_a_secret_is_read_once_until_something_changes_it(juju: Juju, tools: Hoo
     assert read() == "new"
     assert read("--refresh") == read("--refresh") == "newer"
     assert len(juju.questions) == 4
+
+
+def secret(tools: HookTools, name: str = "x") -> str:
+    return tools.run(["secret-get", name, "--refresh"], capture_output=True, text=True).stdout
+
+
+def next_hook(earlier: HookTools, dispatch_path: str, later: float = 1.0) -> HookTools:
+    """What the warm process does: the next hook starts from what the last one reported."""
+    tools = HookTools()
+    tools.keep(earlier.report())
+    tools.begin(dispatch_path, now=later)
+    return tools
+
+
+def test_secrets_are_remembered_into_the_next_hook(juju: Juju, tools: HookTools) -> None:
+    tools.begin("hooks/install", now=0.0)
+    juju.answers = [TRUE, answer(2, b"y")]
+    assert secret(tools) == "true\n"
+    assert secret(tools, "y") == "y"
+
+    later = next_hook(tools, "hooks/update-status")
+
+    assert (secret(later), secret(later, "y")) == ("true\n", "y")
+    assert len(juju.questions) == 2
+
+
+@pytest.mark.parametrize(
+    "hook",
+    ["hooks/secret-changed", "hooks/config-changed", "hooks/download-client-relation-broken"],
+)
+def test_a_hook_that_tells_of_a_change_asks_again(juju: Juju, tools: HookTools, hook: str) -> None:
+    tools.begin("hooks/install", now=0.0)
+    juju.answers = [TRUE, first(b"new")]
+    secret(tools)
+
+    assert secret(next_hook(tools, hook)) == "new"
+
+
+def test_secrets_are_asked_again_after_an_hour(juju: Juju, tools: HookTools) -> None:
+    tools.begin("hooks/install", now=0.0)
+    juju.answers = [TRUE, first(b"new")]
+    secret(tools)
+
+    later = next_hook(tools, "hooks/update-status", later=3601.0)
+    assert secret(later) == "new"
+    # Asking again starts a new hour.
+    assert secret(next_hook(later, "hooks/update-status", later=3602.0)) == "new"
+    assert len(juju.questions) == 2
+
+
+def test_a_damaged_report_keeps_nothing(juju: Juju, tools: HookTools) -> None:
+    tools.begin("hooks/install", now=0.0)
+    juju.answers = [TRUE, first(b"new")]
+    secret(tools)
+    later = HookTools()
+
+    later.keep(tools.report()[:-4])
+    later.begin("hooks/update-status", now=1.0)
+
+    assert secret(later) == "new"
 
 
 @pytest.mark.parametrize("bad", [HANGUP, b"\x05junk!", HEAD_TYPE + b"\1\0", TRUE[:-3]])

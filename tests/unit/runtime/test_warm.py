@@ -30,6 +30,11 @@ def hook():
         case "error": raise ValueError("boom")
         case "crash": os.kill(os.getpid(), 9)
         case "lost": hooktools.lost_a_write = lambda: True
+        case "remember" | "remember-and-fail":
+            hooktools._installed._remembered[("secret-get", "x")] = (0, b"kept", b"")
+            if mode == "remember-and-fail":
+                sys.exit(3)
+        case "recall": print(hooktools._installed._remembered.get(("secret-get", "x")))
         case "late":
             atexit.register(print, "at exit")
             threading.Thread(target=lambda: (time.sleep(0.1), print("thread"))).start()
@@ -64,19 +69,28 @@ class Charm:
     def write(self, code: str) -> None:
         (self.folder / "src" / "charm.py").write_text(code)
 
-    def start(self, mode: str, script: str = "dispatch") -> subprocess.Popen[str]:
+    def start(
+        self, mode: str, script: str = "dispatch", hook: str = "hooks/update-status"
+    ) -> subprocess.Popen[str]:
         return subprocess.Popen(
             [str(self.folder / script)],
             cwd=self.folder,
-            env={"PATH": os.environ["PATH"], "MODE": mode, "JUJU_UNIT_NAME": "x/0"},
+            env={
+                "PATH": os.environ["PATH"],
+                "MODE": mode,
+                "JUJU_UNIT_NAME": "x/0",
+                "JUJU_DISPATCH_PATH": hook,
+            },
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )
 
-    def run(self, mode: str, script: str = "dispatch") -> tuple[int, str, str]:
-        process = self.start(mode, script)
+    def run(
+        self, mode: str, script: str = "dispatch", hook: str = "hooks/update-status"
+    ) -> tuple[int, str, str]:
+        process = self.start(mode, script, hook)
         out, err = process.communicate("input", timeout=20)
         return process.returncode, out, err
 
@@ -119,6 +133,30 @@ def test_a_hook_behaves_as_without_the_runtime(charm: Charm, mode: str) -> None:
     assert charm.run(mode) == plain
     assert charm.run(mode) == plain
     assert charm.starts() == 1
+
+
+def remembered(charm: Charm, hook: str = "hooks/update-status") -> bool:
+    return "kept" in charm.run("recall", hook=hook)[1]
+
+
+def test_a_hook_that_went_well_hands_its_secrets_to_the_next(charm: Charm) -> None:
+    charm.run("remember")
+
+    assert remembered(charm)
+    assert remembered(charm)
+
+
+def test_a_failed_hook_hands_nothing_on(charm: Charm) -> None:
+    assert charm.run("remember-and-fail")[0] == 3
+
+    assert not remembered(charm)
+
+
+def test_a_hook_that_tells_of_a_change_starts_without_secrets(charm: Charm) -> None:
+    charm.run("remember")
+
+    assert not remembered(charm, "hooks/secret-changed")
+    assert not remembered(charm)
 
 
 def test_an_error_is_shown_and_fails_the_hook(charm: Charm) -> None:
