@@ -95,5 +95,5 @@ With `ops.testing`, using toy genes: one test per task above. Include rotation i
 ## Done when
 
 - [ ] A toy charm packs, deploys on ck8s and goes active. Waking it follows in phase 3b.
-- [ ] Only `arrna/juju` imports `ops`, enforced in CI.
+- [ ] Only `arrna/juju` imports `ops`, enforced by the import test.
 - [ ] The manifest check fails on a deliberate mismatch.

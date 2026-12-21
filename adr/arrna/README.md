@@ -26,8 +26,7 @@ Each file stands alone: read it, do it, tick its "Done when" list. Work in order
 
 Until phase 7, every merge to `main` publishes to `latest/edge`. So phases 2 to 6 merge into the `epic/arrna-framework` branch, not `main`. Otherwise half-ported charms with breaking changes would reach edge users.
 
-- Add `epic/arrna-framework` to the `pull_request` branches in `ci.yaml` and `terraform.yaml`. They only cover `main` and `track/*` today, so PRs into the epic would get no checks. Do not add it to `publish.yaml`.
-- Those PRs keep running the current Juju suites. That is slow, but a useful safety net during the rewrite.
+- CI stays untouched until phase 7. The workflows only cover `main` and `track/*`, so PRs into the epic get no checks. Run `uvx tox` locally before each PR.
 - Merge `main` into the epic regularly to pick up fixes and image updates.
 - Phase 7 switches CI over, then the epic merges to `main`.
 

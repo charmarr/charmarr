@@ -1,6 +1,6 @@
 # ArrNA Contract
 
-**Status:** proposed, waiting for acceptance.
+**Status:** accepted on 2026-12-21.
 
 ## Context and Problem Statement
 
