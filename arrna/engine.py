@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from arrna._fingerprint import fingerprint
 from arrna._pod import pod_is_current
-from arrna._recipe import Call, Param, Provider, Recipe, build_recipe
+from arrna._recipe import BuiltGene, Call, Param, Provider, Recipe, build_recipe
 from arrna.contract import (
     Absent,
     Active,
@@ -152,7 +152,7 @@ class _Pass:
         try:
             return call.function(**arguments)
         except (PortError, EffectFailed) as e:
-            return Unknown(reason=str(e))
+            return Blocked(reason=str(e)) if e.needs_human else Unknown(reason=str(e))
 
     def _credential(self, provider: Provider, credential: Credential) -> Fact:
         secrets: Secrets = self._run.port(Secrets, provider.call)
@@ -244,7 +244,7 @@ class _Run:
 
     def tear_down(self) -> Report:
         facts = _Pass(self)
-        items = _merge(self._wanted(facts, g.name, g.teardown) for g in self.recipe.genes)
+        items = _merge(self._wanted(facts, g.name, g.teardown) for g in self._active_genes())
         outcome = _Outcome()
         for phase in Phase:
             self._apply_phase(phase, items, outcome)
@@ -280,11 +280,10 @@ class _Run:
 
     def _decide(self, facts: _Pass) -> list[_Item]:
         self._statuses = []
-        return _merge(
-            self._wanted(facts, gene.name, gene.decide)
-            for gene in self.recipe.genes
-            if self.me.leader or gene.every_unit
-        )
+        return _merge(self._wanted(facts, gene.name, gene.decide) for gene in self._active_genes())
+
+    def _active_genes(self) -> tuple[BuiltGene, ...]:
+        return tuple(g for g in self.recipe.genes if self.me.leader or g.every_unit)
 
     def _wanted(
         self, facts: _Pass, gene: str, calls: tuple[Call, ...]
@@ -354,9 +353,8 @@ class _Run:
         try:
             changed = self._handle(kind, group)
         except (EffectFailed, PortError) as e:
-            needs_human = isinstance(e, EffectFailed) and e.needs_human
             for gene in genes:
-                self.fail(gene, label, str(e), needs_human=needs_human)
+                self.fail(gene, label, str(e), needs_human=e.needs_human)
             self._stopped.update(genes)
             return
         if changed:

@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping
 from arrna._peers import gather_peers
 from arrna._recipe import Recipe
 from arrna.contract import (
+    Blocked,
     Containers,
     Endpoints,
     Fact,
@@ -60,7 +61,8 @@ class App:
         }
         facts.update({kind: kind() for kind in self.recipe.settings if kind not in self.settings})
         facts.update(self.settings)
-        facts.update({Peers[need.model]: Peers[need.model]() for need in self.recipe.needs})
+        for need in self.recipe.needs:
+            facts[Peers[need.model]] = gather_peers(need, (), lambda _: None)
         return facts
 
     def run(
@@ -108,7 +110,7 @@ class World:
         pairs = [(a, b) for a, b in self._relations] + [(b, a) for a, b in self._relations]
         return dict(other.split(":", 1) for me, other in pairs if me == here)
 
-    def _peers(self, need: Need, others: Mapping[str, str]) -> Peers:
+    def _peers(self, need: Need, others: Mapping[str, str]) -> Peers | Blocked:
         published: dict[str, str | None] = {}
         secrets: dict[str, Mapping[str, str]] = {}
         for name, endpoint in others.items():
@@ -125,4 +127,4 @@ class World:
                     data[field] = f"{name}/{label}"
                     secrets[data[field]] = fakes.secrets.stored[label]
             published[name] = json.dumps(data)
-        return gather_peers(need, published, secrets.get)
+        return gather_peers(need, published.items(), secrets.get)

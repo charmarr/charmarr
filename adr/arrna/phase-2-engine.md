@@ -30,7 +30,7 @@ arrna/
   testing/       fake ports, World
 ```
 
-**Import rules, checked by a test:** `arrna` never imports `genes`. `contract.py`, `effects.py` and `engine.py` never import `ops`, `lightkube` or `httpx`.
+**Import rules, checked by a test:** `arrna` never imports `genes`. Outside `arrna/juju/`, nothing imports `ops`, `lightkube` or `httpx`.
 
 ### Facts
 
@@ -118,7 +118,7 @@ Credential(label="api-key", fact=ApiKey, create=mint_key)
 
 `create` returns the whole fact, because some secrets have two fields (username and password). It runs only when the secret does not exist yet, or when it is rotated. `previous.value` is the old fact, or `None` the first time. If rotation fails, the old value stays in use. If an input is `Unknown`, nothing is created and the credential is `Unknown` too. It may write to the app, unlike `observe`.
 
-Other `Gene` fields: `derive`, `observe`, `offers`, `credentials`, `actions`, `teardown`, `every_unit`. Phase 3 uses them.
+Other `Gene` fields: `derive`, `observe`, `offers`, `credentials`, `actions`, `teardown`, `endpoints`, `containers`, `storages`, `every_unit`. Phase 3 uses them.
 
 ### Building a recipe
 

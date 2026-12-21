@@ -1,0 +1,71 @@
+name: arrna-toy
+type: charm
+title: ArrNA toy
+summary: A tiny web server that uses every part of ArrNA. For tests only.
+description: Never published. Unit tests run it with fakes, and it is packed for tests on a cluster.
+
+assumes:
+  - k8s-api
+  - juju >= 3.6
+
+base: ubuntu@24.04
+platforms:
+  amd64:
+
+parts:
+  charm:
+    source: .
+    plugin: uv
+    build-snaps: [astral-uv]
+
+containers:
+  web:
+    resource: web-image
+    mounts:
+      - storage: config
+        location: /config
+
+resources:
+  web-image:
+    type: oci-image
+    description: Any image with httpd and chown
+    upstream-source: docker.io/library/busybox:1.37
+
+storage:
+  config:
+    type: filesystem
+    minimum-size: 10M
+
+provides:
+  server:
+    interface: arrna-toy
+
+requires:
+  backend:
+    interface: arrna-toy
+
+config:
+  options:
+    greeting:
+      type: string
+      default: hello
+      description: Content of the front page.
+    volume-size:
+      type: int
+      default: 1
+      description: Size of a scratch volume in MB. Changing it restarts the pod.
+    password:
+      type: secret
+      description: Optional user secret with a field named password.
+    api-key-rotation:
+      type: string
+      default: disabled
+      description: "disabled, daily, monthly or yearly"
+
+actions:
+  rotate-api-key:
+    description: Replace the API key.
+  stamp:
+    description: Repeat the work that normally happens once.
+  ping:
+    description: An action no gene covers.

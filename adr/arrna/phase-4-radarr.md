@@ -76,7 +76,12 @@ Add a PR job that starts the Radarr image from `charmcraft.yaml` in a container 
 
 ## Step 5: CI
 
-Move `_radarr-k8s-ci.yaml` and `_radarr-k8s-publish.yaml` to `@v3`. Every later port does the same for its charm. If the PR changes files under `terraform/`, also add the epic to the branches in `terraform.yaml`.
+Move `_radarr-k8s-ci.yaml` and `_radarr-k8s-publish.yaml` to `@v3`. Every later port does the same for its charm. This PR is the first with an ArrNA charm, so it also adds what that needs:
+
+- Shared workflows, v3: `actions/charm/build` packs through `tools/build.py` if the repo has one.
+- `ci.yaml`: a change in `arrna/` or a gene counts as a change of every charm that uses it.
+
+If the PR changes files under `terraform/`, also add the epic to the branches in `terraform.yaml`.
 
 ## Done when
 
