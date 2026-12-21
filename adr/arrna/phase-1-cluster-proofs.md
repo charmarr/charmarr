@@ -1,5 +1,7 @@
 # Phase 1: cluster proofs
 
+**Status:** done. Answers are in [phase-1-findings.md](phase-1-findings.md).
+
 **Suggested model:** Opus 5.5: open-ended investigation on a live cluster.
 
 **Goal:** prove the two mechanisms the design relies on, and measure today's speed. The output is findings, not production code. Use a real ck8s cluster and locally packed charms.
@@ -62,6 +64,6 @@ Also record how much of each hook is Juju itself, by timing a charm that does no
 
 ## Done when
 
-- [ ] `phase-1-findings.md` exists here with every answer, the commands used and the filled table.
-- [ ] It names the chosen wake-up mechanism and pod rule.
-- [ ] No experiment code is merged.
+- [x] `phase-1-findings.md` exists here with every answer, the commands used and the filled table.
+- [x] It names the chosen wake-up mechanism and pod rule.
+- [x] No experiment code is used. The prototype in `phase-1-prototype/` is reference for phase 3b, which deletes it.

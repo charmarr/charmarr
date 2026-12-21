@@ -72,12 +72,13 @@ The smallest charm: service, ports and one published URL.
 ### 7. Jellyfin
 - First-run setup is several API calls in order. Keep it as **one** handler. Save the admin credentials before the wizard runs, so an interrupted setup can continue.
 - Read `/Startup/User` before posting to it. Creating a library twice creates two.
+- The API key is made by Jellyfin, so `create` asks the app for it. On rotation it uses the old key to log in, so it still works if the admin password was changed.
 - If a person already completed the wizard, keep today's warning and manage no libraries.
 - `media-server` publishes only once the credentials exist.
 - `system.xml` must belong to the app user, or Jellyfin does not start.
 
 ### 8. Seerr
-- Seerr writes its own API key at first start. Use `Credential("api-key", adopt=...)`. Afterwards Juju owns the key and overwrites changes.
+- Seerr writes its own API key at first start. Its `create` function returns that key the first time and a random one on rotation. Afterwards Juju owns the key and overwrites changes.
 - Setup against Jellyfin is one handler. Setup against Plex stays manual.
 - If Seerr was set up against another media server, return `Blocked` with a clear message. It cannot be switched.
 - A chosen default profile is a user preference. Never overwrite it.

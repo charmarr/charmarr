@@ -24,7 +24,7 @@ arrna/juju/
   express.py    builds the charm class, wires events to one loop
   facts.py      relations, config, secrets, identity -> base facts
   ports.py      real ports: Pebble, lightkube, httpx, subprocess
-  secrets.py    create, adopt, rotate, grant
+  secrets.py    create, rotate, grant
   offers.py     third-party charm libraries
   status.py     report -> unit status
   check.py      recipe against charmcraft.yaml
@@ -35,7 +35,7 @@ tools/build.py  staging and packing
 
 ### Events
 
-- Every event runs the same loop, except those listed here. Include the wake-up event from phase 1 and custom events such as `ingress.on.ready`.
+- Every event runs the same loop, except those listed here. The loop runs **once per hook**, even when several `ops` events fire inside it. Today Radarr reconciles twice in each `relation-changed`. Include `pebble_custom_notice`, the wake-up event from phase 1, and custom events such as `ingress.on.ready`.
 - `remove` runs `teardown` only. It must never start or create anything.
 - `collect-unit-status` uses the report from this hook. If the loop did not run, evaluate once without applying anything.
 
@@ -51,8 +51,9 @@ tools/build.py  staging and packing
 ### Credentials
 
 - `Credential("api-key", ...)` creates the secret if missing, and keeps today's labels: `api-key`, `credentials` (qBittorrent), `admin-credentials` (Jellyfin). A changed label would create new keys on upgrade.
-- `adopt=SomeFact` takes the first value from the app instead of generating it. Seerr needs this. After that, Juju owns it.
-- Rotation comes from Juju's `secret-rotate` or an action. Both write a new value and run the loop. Pass the new value on directly, do not read it back in the same hook.
+- The value comes from the credential's `create` function (phase 2). It covers random keys, keys the app wrote itself (Seerr) and keys the app has to make (Jellyfin). Once stored, Juju owns the value.
+- Juju saves secrets only when the hook succeeds. If a hook fails after `create` changed something in an app, the next hook must be able to repeat it.
+- Rotation comes from Juju's `secret-rotate` or an action. Both call `create` again with the old value and run the loop. Pass the new value on directly, do not read it back in the same hook.
 - The rotation policy follows config, including back to `disabled`. Today's helper ignores that change.
 
 ### Actions
@@ -72,9 +73,10 @@ Worst first: blocked, waiting, active. Non-leaders show "Standby (non-leader)". 
 
 ### Real ports
 
-- Load `lightkube` only when first used.
+- Create the `lightkube` client only when first used.
 - Files written with `push` belong to root unless `user_id` and `group_id` are given. Always give them for app config.
-- The pod check uses the rule from phase 1.
+- The pod check uses the rule from phase 1, which is confirmed.
+- Keep imports at the top of modules cheap and free of side effects. Phase 3b preloads them once per pod.
 
 ### Manifest check
 
@@ -92,6 +94,6 @@ With `ops.testing`, using toy genes: one test per task above. Include rotation i
 
 ## Done when
 
-- [ ] A toy charm packs, deploys on ck8s, goes active, and is woken without waiting for `update-status`.
+- [ ] A toy charm packs, deploys on ck8s and goes active. Waking it follows in phase 3b.
 - [ ] Only `arrna/juju` imports `ops`, enforced in CI.
 - [ ] The manifest check fails on a deliberate mismatch.

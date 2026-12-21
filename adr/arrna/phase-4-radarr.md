@@ -4,7 +4,7 @@
 
 **Goal:** Radarr runs on ArrNA and behaves as it does today, apart from the listed changes. It becomes the example every later port copies, so clarity matters more than speed.
 
-**Needs:** `arrna/` and `arrna/juju/` from phases 2 and 3.
+**Needs:** `arrna/` and `arrna/juju/` from phases 2, 3 and 3b.
 
 ## In one minute
 
@@ -57,6 +57,7 @@ Take app differences (name, port, command, API version) as arguments to `gene(..
 - `TMPDIR=/tmp` is set, because the image's default does not exist when bypassing s6.
 - The service restarts when the URL base or API key changes: use `restart_on`.
 - The container name comes from `charmcraft.yaml`, not from the app name.
+- The VPN sidecar runs through a shell that handles `TERM`. Today it ignores the stop signal and holds every pod restart for 30 seconds.
 - `chown` only if the owner of `/config` is wrong. Files we write get the right owner directly.
 - Recyclarr is `Once(inputs=(profiles, url, key), max_age=1 day)`, so upstream guide updates still arrive.
 - Quality profiles are read from the API, so `media_manager` publishes only when `ApiReady` is known.
@@ -79,5 +80,5 @@ Add a PR job that starts the Radarr image from `charmcraft.yaml` in a container 
 - [ ] A second run writes nothing, asserted with the fakes.
 - [ ] The real-image job is green.
 - [ ] On ck8s with a locally packed charm: fresh deploy with storage, VPN and a download client goes active, and an upgrade from `latest/edge` keeps the API key and settings.
-- [ ] Hook times are compared with the phase 1 table. Target: under 1 second of our own time when nothing changed.
+- [ ] Hook times are compared with the phase 1 table. Today 1400 ms, and 281 ms with only the runtime. Target when nothing changed: under 200 ms.
 - [ ] The old Radarr code is deleted, and `charm.py` is a recipe.

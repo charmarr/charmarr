@@ -1,5 +1,7 @@
 # Reconciliation Philosophy: When to Respect vs Override User Configuration
 
+> **Amended for ArrNA charms:** category 3 (credentials) no longer syncs from the app to Juju. Juju is the single source of truth, so a key or password changed in a web UI is set back. Rotate with `juju run` or the rotation option instead. Categories 1 and 2 are unchanged. Charms on `track/1`, and charms not yet ported, still behave as described below. See [arrna/adr-001-contract.md](../arrna/adr-001-contract.md).
+
 ## Context and Problem Statement
 
 Charmarr charms reconcile application configuration via API calls to sync the application state with the desired state defined by Juju relations and charm config. However, applications also expose web UIs where users can manually configure settings. When charm reconciliation and manual user configuration conflict, the charm must decide whether to:

@@ -25,15 +25,17 @@ Rewrite the unit tests to fake only HTTP, Kubernetes and Pebble. Get them green 
 | Privileged container | decide, `PodPart` | the engine ends the hook until the new pod runs |
 | `iptables` rules file | decide | written before the service starts |
 | Service and exporter | decide | environment as today |
-| `VpnState` | observe | one request to the public IP endpoint |
+| `VpnState` | observe | one real request **through the tunnel**, plus the public IP for display. A `Watch` on the same test wakes the charm |
 | Gateway pod parts | decide | init container and sidecar |
 | Publish `vpn-gateway` | decide | `vpn_connected` and external IP |
 
 Details:
 
+- **Do not trust gluetun's own status.** Its API, health check and public IP all stayed fine for 50 seconds with a dead tunnel (phase 1). This is a behaviour change: a dead tunnel now shows as "VPN not connected" within seconds.
 - **Down is a known state, not `Unknown`.** `VpnState(connected=False)` must still be published, because clients react to it.
+- Check the `GluetunTunnelDown` alert with a cut tunnel. It relies on the cached public IP. If it stays silent, base it on the charm's own `VpnState`.
 - The retry loop goes away. Today it can sleep about 13 seconds, twice per hook, while the VPN is down. The wake-up event replaces it.
-- Status keeps "VPN connected (<ip>)" and "VPN not connected". This needs an optional message on `Desired`.
+- Status keeps "VPN connected (<ip>)" and "VPN not connected". Set it as the status on `Desired`.
 - Gateway pod parts restart the pod. They must not depend on `VpnState`, or the pod restarts whenever the VPN flaps.
 - The Istio address `169.254.7.127/32` leaves the published CIDRs. That changes the client config, so client pods restart once on upgrade. Put it in the release notes.
 - `speedtest` stays a plain `ops` action.
@@ -48,7 +50,7 @@ This charm has no container. It only manages Kubernetes objects.
 | `ExistingClaim` | observe | PVC and PV with their phase |
 | Backend change refused | derive | `Blocked` if the PVC belongs to another backend |
 | PVC and PV | decide | `KubeObject`, one pure function per backend |
-| `PermissionCheck` | observe, plus an effect that starts the Job | running is `Unknown`, failed is `Blocked` |
+| `PermissionCheck` | observe, plus an effect that starts the Job | failed is known, `Unknown` only until the first result. See below |
 | Publish `media-storage` | decide | only after the check passed |
 | Metrics | decide | same names and values as today |
 | `cleanup-on-remove` | teardown | only if the option is on **and** planned units is 0 |
@@ -56,10 +58,13 @@ This charm has no container. It only manages Kubernetes objects.
 Details:
 
 - **Data loss risk:** never delete or recreate a PVC or PV outside teardown, except the released or drifted PV cases already in `_storage/_hostpath.py` and `_native_nfs.py`. Port those line by line, with their tests.
-- A failed permission check **clears** published data. That is an explicit `Absent`.
+- **The permission check repeats**, as today: when a hook runs and the last result is 5 minutes old, start a new Job. `update-status` makes sure that happens. Permissions can break long after deployment, and this is how the user finds out.
+- Give each Job its own name, and keep using the last finished result until the new one is in. Otherwise the status would flicker every 5 minutes. Then delete the older Job. Test: healthy, then broken, then repaired, without any config change.
+- Changed user or group IDs need a new result first. Old results do not count.
+- A failed permission check **clears** published data. That is an explicit `Absent`, returned together with a blocked status.
 - With `WaitForFirstConsumer` storage classes, the check Job is what binds the PVC. Do not wait for `Bound` before starting it.
 - A failed resize blocks with today's message.
-- Nothing wakes the charm when the Job finishes, because it has no Pebble. Find out what happens today. If it is `update-status`, keep that and note it. Do not add a sleep.
+- Today the charm sleeps about 6 seconds in its hook until the Job finishes. Instead, use the containerless form of `Watch` from phase 3b to wake the charm when the Job ends. Do not add a sleep.
 
 ## Tests on a plain cluster
 

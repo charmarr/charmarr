@@ -12,9 +12,10 @@ Each file stands alone: read it, do it, tick its "Done when" list. Work in order
 
 | Phase | Delivers | Suggested model |
 | --- | --- | --- |
-| [1. Cluster proofs](phase-1-cluster-proofs.md) | Evidence for the wake-up mechanism, plus a speed baseline | Opus 5.5 |
+| [1. Cluster proofs](phase-1-cluster-proofs.md) | **Done**, see the [findings](phase-1-findings.md) | Opus 5.5 |
 | [2. Contract and engine](phase-2-engine.md) | `arrna/` core, ADR | Opus 5.5 |
 | [3. Juju adapter](phase-3-juju-adapter.md) | `arrna/juju/`, packing | Opus 5.5 |
+| [3b. Fast runtime](phase-3b-fast-runtime.md) | Every ArrNA charm is fast without doing anything | Opus 5.5 |
 | [4. Radarr](phase-4-radarr.md) | First real charm, the reference for all others | Opus 5.5 |
 | [5. Gluetun and storage](phase-5-gluetun-storage.md) | Contract proven and frozen | Opus 5.5 |
 | [6. Remaining charms](phase-6-remaining-charms.md) | Nine ports, one PR each | Sonnet 5.5 |
@@ -37,6 +38,7 @@ Until phase 7, every merge to `main` publishes to `latest/edge`. So phases 2 to 
 - **Juju is the source of truth.** Whatever Juju models (relations, config, secrets) always wins, and drift is overwritten. What Juju does not model (UI preferences, watch history) is never touched.
 - **Istio and mesh are dropped completely.** This is a breaking release.
 - **`charmarr-lib` is absorbed** into this repo gene by gene. The old repo stays frozen for `track/1`.
+- **Speed lives in the framework.** Genes and charms contain no performance code.
 - **`charmcraft.yaml` stays handwritten**, checked against the recipe in CI.
 - **Models are frozen Pydantic**, not dataclasses.
 - **Bazel and Buildbarn** wait until after phase 8.
@@ -44,5 +46,7 @@ Until phase 7, every merge to `main` publishes to `latest/edge`. So phases 2 to 
 ## Still open
 
 - Which track ArrNA ships on. Suggested: track 2, since no `track/2` branch exists yet.
+
+The contract and the reasons behind it are in [adr-001-contract.md](adr-001-contract.md).
 
 `pilot.md` is the original idea, kept for history. Where it differs, the phase files win.

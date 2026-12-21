@@ -16,7 +16,7 @@
 
 ## Step 1: test the contract on paper
 
-Before coding, write out the facts, genes and effects for radarr, prowlarr, jellyfin, seerr, gluetun and storage from their current `charm.py`. Fix this file where one does not fit. Then write the ADR from the project template, and amend `adr/lib/adr-003`: credentials changed in a web UI are now set back, not copied into Juju.
+Done, see [adr-001-contract.md](adr-001-contract.md). It found ten gaps, and this file includes the fixes. `adr/lib/adr-003` is amended: credentials changed in a web UI are now set back, not copied into Juju. Step 2 starts once the user has accepted the ADR.
 
 ## Step 2: build it
 
@@ -55,9 +55,10 @@ Base facts, supplied from outside the engine:
 | --- | --- |
 | `Identity` | app, model, unit, leader, planned units, service hostname |
 | `Containers` | names of the reachable containers |
-| A `Settings` subclass | charm config, one small model per gene |
+| `Endpoints` | every declared relation endpoint, with the names of the related apps |
+| A `Settings` subclass | charm config, one small model per gene. A field of type `ConfigSecret` holds the content of a user's secret |
 | `Peers[Model]` | `ready`: valid peers with their data and secrets. `pending`: true if a related peer has no valid data yet |
-| A `CredentialFact` subclass | a secret this charm owns |
+| A `CredentialFact` subclass | a secret this charm owns, created by the `create` function below |
 
 No relation means `Peers(ready=(), pending=False)`, which is **known**. Only missing information is `Unknown`.
 
@@ -86,7 +87,33 @@ GENE = Gene(
 )
 ```
 
-The engine reads the type hints to find the inputs. **If any input is `Unknown` or `Blocked`, the function does not run** and the reason passes on. So functions contain no "not ready yet" checks.
+The engine reads the type hints to find the inputs, ports included. **If any input is `Unknown` or `Blocked`, the function does not run** and the reason passes on. So functions contain no "not ready yet" checks.
+
+A function that must run anyway says so in its hint, and gets the value as it is:
+
+```python
+def metrics(ends: Endpoints, check: PermissionCheck | Unknown | Blocked) -> Desired: ...
+```
+
+`Desired` can also carry a status, for a gene that works but has something to report:
+
+```python
+Desired.of(Publish(...), status=Waiting("VPN not connected"))   # or Active(...), Blocked(...)
+```
+
+Secret values are always `SecretStr`. Logs and reports never contain the content of a fact.
+
+### Credentials
+
+```python
+def new_key(previous: Previous) -> str: ...                              # Radarr: random
+def app_key(settings: SeerrSettings, previous: Previous) -> str: ...     # Seerr: the app's own key first
+def mint_key(admin: AdminCredentials, http: Http, previous: Previous) -> str: ...   # Jellyfin: made by the app
+
+Credential("api-key", ApiKey, create=mint_key)
+```
+
+`create` runs only when the secret does not exist yet, or when it is rotated. `previous` is the old value, or `None` the first time. If an input is `Unknown`, nothing is created and the credential is `Unknown` too. It may write to the app, unlike `observe`.
 
 Other `Gene` fields: `derive`, `observe`, `offers`, `credentials`, `actions`, `teardown`, `every_unit`. Phase 3 uses them.
 
@@ -105,6 +132,8 @@ Other `Gene` fields: `derive`, `observe`, `offers`, `credentials`, `actions`, `t
 - Same key and equal value: merged. Same key and different value: `Conflict`, which fails the hook.
 - **A missing effect means "leave alone".** Removal is always explicit, with `Absent(...)` or `prune=True`.
 - An effect for an unreachable container is skipped, and its gene shows as waiting.
+- Within a phase, effects apply in recipe order, then in the order the gene lists them. If one fails, the same gene's later effects are skipped in this hook.
+- **Collected effects** (`PodPart`, `OpenPorts`, `Metrics`) are handed to one handler together. `OpenPorts` and `Metrics` are rebuilt completely each time. `PodPart` keeps the usual rule: removal needs `Absent`.
 
 Common effects:
 
@@ -116,11 +145,14 @@ Common effects:
 | `EnsureOwner`, `EnsureUser`, `EnsureDir` | file ownership, user entry, directory |
 | `RunService` | Pebble layer. `restart_on` values are hashed into the environment, so a change restarts the app |
 | `OpenPorts` | merged across genes |
+| `Metrics` | metric families, merged into one file |
+| `ReadyCheck` | a readiness check on its own, for units that do not run the app |
+| `Watch` | tests a condition and wakes the charm when the answer changes. Declared here, built in phase 3b |
 | `Once(effect, inputs, max_age)` | see below |
 
 **Handlers read first and write only the difference.** They make one attempt with a short timeout. No sleeping and no retrying.
 
-**`Once`** is for work that is expensive to check. It runs when the hash of `inputs` differs from the last **successful** run, or after `max_age`. The hash is stored on the config volume, never the inputs. Use it for nothing else: comparing with "what we applied last time" misses pod restarts and changes made in a web UI.
+**`Once`** is for work that is expensive to check. It runs when the hash of `inputs` differs from the last **successful** run, or after `max_age`. The hash is stored on the config volume, never the inputs, so a recipe without a container cannot use it. Do not put passwords chosen by people into `inputs`. Use it for nothing else: comparing with "what we applied last time" misses pod restarts and changes made in a web UI.
 
 ### The loop
 
@@ -132,7 +164,9 @@ repeat, at most 4 times:
     stop if nothing was changed
 ```
 
+- Within a pass, each fact is read once and shared by all genes. Radarr reads the same secrets ten times per hook today.
 - A change makes all observed facts stale, so the next pass reads them again.
+- **If `KUBE`, `FILES` or `SERVICES` changed something, skip `API` in this pass.** The app may be restarting, and the next pass checks again whether it is ready.
 - If the pod is out of date after `KUBE`, stop. The new pod triggers its own event.
 - Reaching four passes is an error in the log: two genes are fighting.
 - If not leader, only genes with `every_unit=True` run.
@@ -141,7 +175,7 @@ repeat, at most 4 times:
 
 | Failure | Result |
 | --- | --- |
-| Handler raises `EffectFailed` (API error, Kubernetes conflict) | logged, gene shows waiting, other genes continue |
+| Handler raises `EffectFailed` (API error, Kubernetes conflict) | logged, gene shows waiting, other genes continue. With `needs_human=True` it shows blocked |
 | The same in `KUBE`, `FILES` or `SERVICES` | later phases are skipped in this hook |
 | `observe` cannot read | `Unknown` |
 | Any other exception | propagates, so Juju retries the hook |
@@ -158,7 +192,12 @@ repeat, at most 4 times:
 
 ## Tests
 
-- Merge order does not matter, and equal effects merge (Hypothesis).
+- Equal effects merge and different ones conflict, whatever the recipe order (Hypothesis).
+- Effects of one gene apply in order, and a failure skips the rest of that gene only.
+- An input declared as `Fact | Unknown` runs the function. Without it, the function is skipped.
+- A restarted service delays `API` to the next pass.
+- `create` runs once, and again on rotation with the previous value.
+- No secret value appears in a log line or a report.
 - Each recipe error above has a test.
 - An `Unknown` input skips the function and surfaces its reason.
 - A second run writes nothing.
@@ -168,7 +207,8 @@ repeat, at most 4 times:
 
 ## Done when
 
-- [ ] The six paper tests are in the ADR, and the user has accepted it.
+- [x] The six paper tests are in the ADR.
+- [ ] The user has accepted the ADR.
 - [ ] `arrna/` passes lint, pyright and tests with no Juju or Kubernetes.
 - [ ] The import rules run in CI and fail on a deliberate violation.
 - [ ] Nothing in `arrna/` mentions a media app.
