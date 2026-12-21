@@ -8,7 +8,7 @@ import pytest
 
 from arrna.ports import HttpResponse, PortError
 from arrna.testing import App
-from genes import APP
+from example_genes import APP
 
 
 def serve(app: App) -> Callable[[str, str, Any], HttpResponse]:
