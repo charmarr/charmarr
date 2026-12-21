@@ -212,8 +212,6 @@ module "radarr_hd" {
   revision         = var.radarr_hd.revision
   config           = var.radarr_hd.config
   variant          = "standard"
-  ingress_port     = var.radarr_hd.ingress_port
-  ingress_path     = var.radarr_hd.ingress_path
   trash_profiles   = var.radarr_hd.trash_profiles
   api_key_rotation = "monthly"
 }
@@ -228,8 +226,6 @@ module "radarr_uhd" {
   revision         = var.radarr_uhd.revision
   config           = var.radarr_uhd.config
   variant          = "4k"
-  ingress_port     = var.radarr_uhd.ingress_port
-  ingress_path     = var.radarr_uhd.ingress_path
   trash_profiles   = var.radarr_uhd.trash_profiles
   api_key_rotation = "monthly"
 }
@@ -244,8 +240,6 @@ module "radarr_anime" {
   revision         = var.radarr_anime.revision
   config           = var.radarr_anime.config
   variant          = "anime"
-  ingress_port     = var.radarr_anime.ingress_port
-  ingress_path     = var.radarr_anime.ingress_path
   trash_profiles   = var.radarr_anime.trash_profiles
   api_key_rotation = "monthly"
 }

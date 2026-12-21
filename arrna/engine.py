@@ -216,6 +216,7 @@ class _Run:
         self._stopped: set[str] = set()
         self._outdated = False
         self._statuses: list[Status] = []
+        self._unreachable: list[str] = []
         unknown = self.rotate - {c.label for c in recipe.credentials}
         if unknown:
             raise RecipeError(f"Cannot rotate unknown credentials: {', '.join(sorted(unknown))}")
@@ -280,6 +281,7 @@ class _Run:
 
     def _decide(self, facts: _Pass) -> list[_Item]:
         self._statuses = []
+        self._unreachable = []
         return _merge(self._wanted(facts, gene.name, gene.decide) for gene in self._active_genes())
 
     def _active_genes(self) -> tuple[BuiltGene, ...]:
@@ -321,7 +323,7 @@ class _Run:
         container = effect.runs_in
         if container is None or container in self._reachable:
             return True
-        self._statuses.append(Waiting(reason=f"Waiting for container {container}"))
+        self._unreachable.append(f"Waiting for container {container}")
         return False
 
     # --- applying
@@ -417,7 +419,9 @@ class _Run:
         failures = tuple(self._failures.values())
         blocked = [s.reason for s in self._statuses if isinstance(s, Blocked)]
         blocked += [f.reason for f in failures if f.needs_human]
-        waiting = [s.reason for s in self._statuses if isinstance(s, Waiting)]
+        # An unreachable container explains most other waits, so it comes first.
+        waiting = [*self._unreachable]
+        waiting += [s.reason for s in self._statuses if isinstance(s, Waiting)]
         waiting += [f.reason for f in failures if not f.needs_human]
         active = [s.message for s in self._statuses if isinstance(s, Active)]
         return Report(

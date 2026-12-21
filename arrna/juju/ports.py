@@ -200,8 +200,8 @@ class RealKube:
     dictionaries keep fields that a library's models would drop.
     """
 
-    def __init__(self, account: Path = SERVICE_ACCOUNT) -> None:
-        self._account = account
+    def __init__(self, account: Path | None = None) -> None:
+        self._account = account or SERVICE_ACCOUNT
 
     @cached_property
     def _client(self) -> httpx.Client:

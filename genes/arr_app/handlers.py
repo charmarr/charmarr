@@ -18,6 +18,7 @@ def config_xml(effect: ConfigXml, files: Files) -> bool:
             "UrlBase": effect.url_base,
             "Port": str(effect.port),
             "BindAddress": effect.bind_address,
+            "LogLevel": effect.log_level,
         },
     )
     if wanted == current:
