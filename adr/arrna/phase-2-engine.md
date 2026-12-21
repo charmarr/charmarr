@@ -214,5 +214,5 @@ repeat, at most 4 times:
 - [x] The six paper tests are in the ADR.
 - [x] The user has accepted the ADR.
 - [x] `arrna/` passes lint, pyright and tests with no Juju or Kubernetes.
-- [x] The import rules run with the unit tests and fail on a deliberate violation. Running them in CI is part of phase 7.
+- [x] The import rules run with the unit tests and fail on a deliberate violation. The `arrna` job runs them on every PR that touches the engine.
 - [x] Nothing in `arrna/` mentions a media app.

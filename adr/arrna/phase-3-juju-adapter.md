@@ -88,6 +88,10 @@ Charmcraft only sees the charm's own directory. `tools/build.py <charm>` creates
 
 Prove this early with a trivial recipe, including the `uv` plugin and the charm's lock file.
 
+### CI
+
+Add to the shared workflows (`charmarr/.github`, v3): `actions/charm/build` packs through `tools/build.py` when the charm is built with ArrNA. In `ci.yaml`, a change in `arrna/` or a gene also counts as a change of every charm that uses it.
+
 ## Tests
 
 With `ops.testing`, using toy genes: one test per task above. Include rotation in one hook, an invalid peer giving `pending`, `relation-broken`, removal, and a non-leader.

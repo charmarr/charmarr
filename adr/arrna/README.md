@@ -26,7 +26,9 @@ Each file stands alone: read it, do it, tick its "Done when" list. Work in order
 
 Until phase 7, every merge to `main` publishes to `latest/edge`. So phases 2 to 6 merge into the `epic/arrna-framework` branch, not `main`. Otherwise half-ported charms with breaking changes would reach edge users.
 
-- CI stays untouched until phase 7. The workflows only cover `main` and `track/*`, so PRs into the epic get no checks. Run `uvx tox` locally before each PR.
+- **Each PR brings its own CI changes.** The engine PR adds the `arrna` job and makes `ci.yaml` run on PRs into the epic. A charm's port PR moves that charm's workflows to v3. Never add the epic to `publish.yaml`.
+- **Shared workflows:** new and ported code uses `charmarr/.github` at `@v3`. `main` and `track/1` stay on `@v2`. `v3` is a moving tag, so later phases add to it.
+- Until phase 7, a charm PR still runs that charm's Juju suites. That is slow, but a useful safety net during the rewrite.
 - Merge `main` into the epic regularly to pick up fixes and image updates.
 - Phase 7 switches CI over, then the epic merges to `main`.
 

@@ -1,0 +1,12 @@
+name: "ArrNA: CI"
+
+on:
+  workflow_call:
+
+jobs:
+  quality:
+    uses: charmarr/.github/.github/workflows/charm-ci.yaml@v3
+    with:
+      charm-path: "."
+      run-terraform-validate: false
+    secrets: inherit
