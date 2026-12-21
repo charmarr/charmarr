@@ -27,9 +27,10 @@ No nightlies. An urgent fix is a weekly run started by hand, with the same gates
 
 ## Tasks
 
-1. **PRs:** remove the `integration` job from every `_<charm>-k8s-ci.yaml`.
-2. **Merges:** run the same quality jobs on push to `main`. Remove the `push` trigger from `publish.yaml`.
-3. **Weekly:** add `weekly.yaml` with a `schedule` and `workflow_dispatch`:
+1. **`arrna/`:** add a job that runs `uvx tox` at the repo root when `arrna/`, `tests/unit/`, `tox.ini`, `pyproject.toml` or `uv.lock` change.
+2. **PRs:** remove the `integration` job from every `_<charm>-k8s-ci.yaml`.
+3. **Merges:** run the same quality jobs on push to `main`. Remove the `push` trigger from `publish.yaml`.
+4. **Weekly:** add `weekly.yaml` with a `schedule` and `workflow_dispatch`:
    1. Stop if `main` has not changed since the last `weekly/<date>` git tag.
    2. Pack the charms changed since that tag. For ArrNA charms, compare the hash of the staging directory from `tools/build.py`, because a change in `arrna/` or a shared gene changes them too.
    3. Fill the temporary Charmhub channel `latest/edge/weekly` with **every** charm: the new revision if it changed, its current `latest/edge` revision if not.
@@ -38,10 +39,10 @@ No nightlies. An urgent fix is a weekly run started by hand, with the same gates
    6. Upgrade test: deploy from `latest/edge`, refresh to `latest/edge/weekly`, expect everything active.
    7. All green: release those exact revisions to `latest/edge` and push the tag. Do not rebuild.
    8. Anything red: release nothing, and open an issue listing the merges since the last tag.
-4. **Stack test:** let `tests/integration/charmarr/terraform/main.tf` take the charm channel as a variable and pass it to the module's existing `channel` variable. Today it installs from `latest/edge`, so it tests what is already released. It also uses the module from `ref=main`; use the local path instead.
-5. **Show failures:** run the stack test with `pytest -x`, and print `juju status` and `juju debug-log` when it fails.
-6. **Tracks:** on the `track/1` branch, remove the `push` trigger from its `publish.yaml` so only a manual run releases.
-7. **Delete** `nightly-charmarr.yaml` and `nightly-charmarr-track-1.yaml`. The track stack test moves into its manual release.
+5. **Stack test:** let `tests/integration/charmarr/terraform/main.tf` take the charm channel as a variable and pass it to the module's existing `channel` variable. Today it installs from `latest/edge`, so it tests what is already released. It also uses the module from `ref=main`; use the local path instead.
+6. **Show failures:** run the stack test with `pytest -x`, and print `juju status` and `juju debug-log` when it fails.
+7. **Tracks:** on the `track/1` branch, remove the `push` trigger from its `publish.yaml` so only a manual run releases.
+8. **Delete** `nightly-charmarr.yaml` and `nightly-charmarr-track-1.yaml`. The track stack test moves into its manual release.
 
 ## Watch out
 

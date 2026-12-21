@@ -30,12 +30,12 @@ arrna/
   testing/       fake ports, World
 ```
 
-**Import rules, checked in CI:** `arrna` never imports `genes`. `contract.py`, `effects.py` and `engine.py` never import `ops`, `lightkube` or `httpx`.
+**Import rules, checked by a test:** `arrna` never imports `genes`. `contract.py`, `effects.py` and `engine.py` never import `ops`, `lightkube` or `httpx`.
 
 ### Facts
 
 ```python
-class Fact(BaseModel, frozen=True): ...
+class Fact(BaseModel): ...        # frozen, and so is every subclass
 
 class UrlBase(Fact):
     path: str                 # "" means root
@@ -69,7 +69,7 @@ No relation means `Peers(ready=(), pending=False)`, which is **known**. Only mis
 | `derive` | facts | a fact, `Unknown` or `Blocked` | Yes |
 | `observe` | facts and ports | a fact or `Unknown` | No, but read only |
 | `decide` | facts | `Desired` or `Blocked` | Yes |
-| handler | effect and ports | `True` if it changed something | No |
+| handler | effect, ports and `Identity` | `True` if it changed something | No |
 
 ```python
 def decide(key: ApiKey, url: UrlBase, clients: Peers[DownloadClientData], _: ApiReady) -> Desired:
@@ -80,7 +80,7 @@ def decide(key: ApiKey, url: UrlBase, clients: Peers[DownloadClientData], _: Api
 
 GENE = Gene(
     name="download-clients",
-    needs=(Need("download-client", DownloadClientData,
+    needs=(Need(endpoint="download-client", model=DownloadClientData,
                 secrets=("api_key_secret_id", "credentials_secret_id")),),
     decide=decide,
     handlers={SyncClients: sync_clients},
@@ -98,7 +98,7 @@ def metrics(ends: Endpoints, check: PermissionCheck | Unknown | Blocked) -> Desi
 `Desired` can also carry a status, for a gene that works but has something to report:
 
 ```python
-Desired.of(Publish(...), status=Waiting("VPN not connected"))   # or Active(...), Blocked(...)
+Desired.of(Publish(...), status=Waiting(reason="VPN not connected"))   # or Active(...), Blocked(...)
 ```
 
 Secret values are always `SecretStr`. Logs and reports never contain the content of a fact.
@@ -106,14 +106,17 @@ Secret values are always `SecretStr`. Logs and reports never contain the content
 ### Credentials
 
 ```python
-def new_key(previous: Previous) -> str: ...                              # Radarr: random
-def app_key(settings: SeerrSettings, previous: Previous) -> str: ...     # Seerr: the app's own key first
-def mint_key(admin: AdminCredentials, http: Http, previous: Previous) -> str: ...   # Jellyfin: made by the app
+class ApiKey(CredentialFact):
+    api_key: SecretStr        # stored in the Juju secret as "api-key"
 
-Credential("api-key", ApiKey, create=mint_key)
+def new_key() -> ApiKey: ...                                       # Radarr: random
+def app_key(settings: SeerrSettings) -> ApiKey | Unknown: ...      # Seerr: the app's own key first
+def mint_key(admin: AdminCredentials, http: Http, previous: Previous[ApiKey]) -> ApiKey: ...   # Jellyfin: made by the app
+
+Credential(label="api-key", fact=ApiKey, create=mint_key)
 ```
 
-`create` runs only when the secret does not exist yet, or when it is rotated. `previous` is the old value, or `None` the first time. If an input is `Unknown`, nothing is created and the credential is `Unknown` too. It may write to the app, unlike `observe`.
+`create` returns the whole fact, because some secrets have two fields (username and password). It runs only when the secret does not exist yet, or when it is rotated. `previous.value` is the old fact, or `None` the first time. If rotation fails, the old value stays in use. If an input is `Unknown`, nothing is created and the credential is `Unknown` too. It may write to the app, unlike `observe`.
 
 Other `Gene` fields: `derive`, `observe`, `offers`, `credentials`, `actions`, `teardown`, `every_unit`. Phase 3 uses them.
 
@@ -143,6 +146,7 @@ Common effects:
 | `PodPart` | one volume, mount, container or annotation. All parts are merged into **one** StatefulSet patch |
 | `KubeObject` | a whole Kubernetes object |
 | `EnsureOwner`, `EnsureUser`, `EnsureDir` | file ownership, user entry, directory |
+| `WriteFile` | a file with exactly this content |
 | `RunService` | Pebble layer. `restart_on` values are hashed into the environment, so a change restarts the app |
 | `OpenPorts` | merged across genes |
 | `Metrics` | metric families, merged into one file |
@@ -180,11 +184,11 @@ repeat, at most 4 times:
 | `observe` cannot read | `Unknown` |
 | Any other exception | propagates, so Juju retries the hook |
 
-`run()` returns a `Report`: blocked reasons, waiting reasons, failures, and whether anything changed. Status is built only from this.
+`run()` returns a `Report`: blocked reasons, waiting reasons, failures, and whether anything changed. Status is built only from this. `evaluate()` returns the same report without changing anything, for `collect-status`. `teardown()` applies only the genes' `teardown` functions.
 
 ### Ports
 
-`Http`, `Files`, `Exec`, `Services`, `Kube`, `Process` (a local background process). Each is a small protocol with a fake in `arrna/testing`. Fakes count writes.
+`Http`, `Files`, `Exec`, `Services`, `Kube`, `Process` (a local background process). `Relations`, `Secrets`, `Unit`, `Memory` (for `Once`) and `Clock` are used by the engine and the common handlers only. Each is a small protocol with a fake in `arrna/testing`. Fakes count writes.
 
 ### World
 
@@ -208,7 +212,7 @@ repeat, at most 4 times:
 ## Done when
 
 - [x] The six paper tests are in the ADR.
-- [ ] The user has accepted the ADR.
-- [ ] `arrna/` passes lint, pyright and tests with no Juju or Kubernetes.
-- [ ] The import rules run in CI and fail on a deliberate violation.
-- [ ] Nothing in `arrna/` mentions a media app.
+- [x] The user has accepted the ADR.
+- [x] `arrna/` passes lint, pyright and tests with no Juju or Kubernetes.
+- [x] The import rules run with the unit tests and fail on a deliberate violation. Running them in CI is part of phase 7.
+- [x] Nothing in `arrna/` mentions a media app.
