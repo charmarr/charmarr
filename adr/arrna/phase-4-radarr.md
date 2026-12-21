@@ -30,6 +30,8 @@ The 29 unit tests in `charms/radarr-k8s/tests/unit` patch names inside `charm.py
 
 These same tests must then pass on the new charm. Change one only for a behaviour change listed below.
 
+Done: 41 tests in 2.5 s, down from 29 in 31 s, with 89% of `charm.py` covered. Radarr's API and the Kubernetes API are faked at the `httpx` transport, which both charms use, and background processes are recorded, not started. The 3 behaviour changes that need the new charm are marked `xfail(strict=True)`: the last download client removed, a client with unreadable data kept, and Recyclarr once a day. Remove the mark when each passes.
+
 ## Step 2: genes
 
 | Gene | Provides or does | Today's code |
