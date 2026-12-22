@@ -40,6 +40,15 @@ Details:
 - The Istio address `169.254.7.127/32` leaves the published CIDRs. That changes the client config, so client pods restart once on upgrade. Put it in the release notes.
 - `speedtest` stays a plain `ops` action.
 
+### Gluetun progress
+
+Done in its own PR: the unit tests fake only the Kubernetes API, gluetun's control API, the internet behind the tunnel, and the clock. Pebble is `ops.testing`'s, and `speedtest` runs as a real action against a fake `librespeed-cli`. Green on today's charm. Intended behaviour changes, marked as expected failures until the port:
+
+1. A dead tunnel shows "VPN not connected" and publishes `vpn_connected: false`, even while gluetun still reports its cached public IP.
+2. A VPN that is down does not stall the hook. Today it sleeps 26 seconds in retries.
+3. Clients get only the cluster CIDRs. Today `169.254.7.127/32` is added for Istio.
+4. A settled charm writes nothing to Kubernetes. Today every hook applies the gateway ConfigMap and patches the StatefulSet.
+
 ## Storage
 
 This charm has no container. It only manages Kubernetes objects.
