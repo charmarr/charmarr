@@ -1,12 +1,8 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-import pytest
 from conftest import APP, MODEL, STORAGE_CLASS, Storage, consumer, published
 from ops import testing
-
-# Today's charm does this differently, on purpose. Remove the mark once the new charm passes.
-CHANGE = pytest.mark.xfail(strict=True, reason="intended behaviour change, phase 5")
 
 
 def metrics(storage: Storage) -> dict[str, float]:
@@ -29,9 +25,6 @@ def test_metrics_show_the_claim_the_check_and_the_consumers(storage: Storage) ->
     )
 
 
-# Today's charm writes its metrics before the check runs, and forgets the result
-# between hooks, so the metric always says passed.
-@CHANGE
 def test_metrics_show_a_failed_check(storage: Storage) -> None:
     storage.kube.job_result = "failed"
 

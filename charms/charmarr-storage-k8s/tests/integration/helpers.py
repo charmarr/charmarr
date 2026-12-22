@@ -4,16 +4,18 @@
 """Helper functions specific to charmarr-storage-k8s integration tests."""
 
 import logging
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import jubilant
 from pydantic import BaseModel
-from pytest_jubilant import pack
 
 logger = logging.getLogger(__name__)
 
 CHARM_DIR = Path(__file__).parent.parent.parent
+BUILD = CHARM_DIR.parent.parent / "tools" / "build.py"
 
 
 class PVCData(BaseModel):
@@ -41,7 +43,11 @@ class PVData(BaseModel):
 def pack_storage_charm() -> Path:
     """Pack the storage charm and return path to .charm file."""
     logger.info("Packing charm from %s", CHARM_DIR)
-    return pack(CHARM_DIR)
+    # Charmcraft alone would leave out arrna and the genes.
+    packed = subprocess.run(
+        [sys.executable, str(BUILD), str(CHARM_DIR)], check=True, capture_output=True, text=True
+    )
+    return Path(packed.stdout.split()[-1])
 
 
 def deploy_storage_charm(

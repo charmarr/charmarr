@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [[package]]
@@ -34,35 +34,6 @@ wheels = [
 ]
 
 [[package]]
-name = "charmarr-lib-core"
-version = "0.19.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "charmarr-lib-krm" },
-    { name = "httpx" },
-    { name = "lightkube" },
-    { name = "ops" },
-    { name = "pydantic" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/4c/6d/28fe81d0ebb8104da42539a15255e04e1391ed7c804a97d8a90a91dcc58a/charmarr_lib_core-0.19.1.tar.gz", hash = "sha256:782a8076ba5128c6ce5431fa257edc61a1d9e488e84e0af0681d8fbebdb70068", size = 50827, upload-time = "2026-08-22T20:06:06.78Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ca/4e/5a65a45517c45344ca454e5ad30631c481b5e37539f7d46be6a58b629ed4/charmarr_lib_core-0.19.1-py3-none-any.whl", hash = "sha256:0c28505918ef4029f968016e60a56130887d36fc323e75b70b1280fe6e9405de", size = 49450, upload-time = "2026-08-22T20:06:05.309Z" },
-]
-
-[[package]]
-name = "charmarr-lib-krm"
-version = "0.1.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "lightkube" },
-    { name = "tenacity" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/53/c2/a0cd475fa0d3a81836801825e5d2767f6cefc9238e2007ab39107731516a/charmarr_lib_krm-0.1.2.tar.gz", hash = "sha256:c3c89e665b576ef676240d29f1f4ac7d29f6ed2ee6a9d5fc720028c1776d0fd0", size = 5911, upload-time = "2026-01-15T23:04:07.918Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/c2/139907b494f3998940ae88465852e13475065d2cc090f7f212e4b176d3d8/charmarr_lib_krm-0.1.2-py3-none-any.whl", hash = "sha256:dcfd192777d4def6c3e8f482dbc19c6cf30ec47d78ac5c0e5b13a99d75eb5c73", size = 5004, upload-time = "2026-01-15T23:04:06.569Z" },
-]
-
-[[package]]
 name = "charmarr-lib-testing"
 version = "0.8.1"
 source = { registry = "https://pypi.org/simple" }
@@ -85,12 +56,8 @@ wheels = [
 name = "charmarr-storage-k8s"
 source = { virtual = "." }
 dependencies = [
-    { name = "charmarr-lib-core" },
-    { name = "charmarr-lib-krm" },
-    { name = "charmed-service-mesh-helpers" },
     { name = "cosl" },
-    { name = "lightkube" },
-    { name = "lightkube-extensions" },
+    { name = "httpx" },
     { name = "ops", extra = ["tracing"] },
     { name = "pydantic" },
 ]
@@ -114,17 +81,13 @@ integration = [
 
 [package.metadata]
 requires-dist = [
-    { name = "charmarr-lib-core", specifier = ">=0.19.1" },
-    { name = "charmarr-lib-krm", specifier = ">=0.1.2" },
     { name = "charmarr-lib-testing", marker = "extra == 'integration'", specifier = ">=0.4.0" },
-    { name = "charmed-service-mesh-helpers" },
     { name = "codespell", marker = "extra == 'dev'", specifier = ">=2.0" },
     { name = "cosl" },
     { name = "coverage", extras = ["toml"], marker = "extra == 'dev'", specifier = ">=7.0" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "jubilant", marker = "extra == 'integration'", specifier = ">=1.6" },
-    { name = "lightkube", specifier = ">=0.15" },
     { name = "lightkube", marker = "extra == 'integration'", specifier = ">=0.15" },
-    { name = "lightkube-extensions" },
     { name = "ops", extras = ["testing"], marker = "extra == 'dev'", specifier = ">=2.17" },
     { name = "ops", extras = ["tracing"], specifier = ">=2.17" },
     { name = "pydantic", specifier = ">=2.0" },
@@ -135,19 +98,6 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8" },
 ]
 provides-extras = ["dev", "integration"]
-
-[[package]]
-name = "charmed-service-mesh-helpers"
-version = "0.6.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "ops" },
-    { name = "pydantic" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b9/b1/01f400a87af69198f90abfd74d4f9e53878fb015e6ccb61ebbc4370dcf6b/charmed_service_mesh_helpers-0.6.0.tar.gz", hash = "sha256:2a606679c467c68744d439641aa8fe9fc533eebfaea97fc3662e87266fd0d786", size = 16869, upload-time = "2026-03-17T12:19:59Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/b9/57/f3432cace60a3116bb7f9b98aae42638278777da3fdf78aa49e974d43920/charmed_service_mesh_helpers-0.6.0-py3-none-any.whl", hash = "sha256:7160e5c1585efd2e369ccc6257c8e5964bbc52bce21a053ccba010e29b1fb12a", size = 16436, upload-time = "2026-03-17T12:19:59.667Z" },
-]
 
 [[package]]
 name = "codespell"
@@ -380,18 +330,6 @@ wheels = [
 ]
 
 [[package]]
-name = "jinja2"
-version = "3.1.6"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "markupsafe" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz", hash = "sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d", size = 245115, upload-time = "2025-03-05T20:05:02.478Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl", hash = "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67", size = 134899, upload-time = "2025-03-05T20:05:00.369Z" },
-]
-
-[[package]]
 name = "jubilant"
 version = "1.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -415,20 +353,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/7a/44/fbac9db896899b687b078cdd053462d56df05de0e27523b45dafd495fcf5/lightkube-0.19.1.tar.gz", hash = "sha256:4c8526068024c194c02fbc0ca6021922feb4b1b9d741d330129f873b27e0fe97", size = 29790, upload-time = "2026-01-08T14:15:53.937Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e6/ef/7faeb245e50e79452bc1f52b90931e7f6ccbcc19c884721f352c7abb4321/lightkube-0.19.1-py3-none-any.whl", hash = "sha256:49fef08a1c7aa42082820111ffd5dbbaf78f54c99385810690fc9d94eef5c80d", size = 42396, upload-time = "2026-01-08T14:15:56.043Z" },
-]
-
-[[package]]
-name = "lightkube-extensions"
-version = "1.0.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "charmed-service-mesh-helpers" },
-    { name = "jinja2" },
-    { name = "lightkube" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/04/a6/e85fceea9cb364d3940ec8db727d98879312a49688fda6dbc2ec06ce352c/lightkube_extensions-1.0.0.tar.gz", hash = "sha256:8f3f4a378a4422e6a9a6fd45ca30698760cacb97c2ddec0730f6a565bdfc7375", size = 18347, upload-time = "2026-05-14T10:48:07.214Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/51/0fe55efd0bd5e235bbbaf047498434b8171cc016ff8baaaf3c37c6585bf0/lightkube_extensions-1.0.0-py3-none-any.whl", hash = "sha256:4a7a809d0f242e186a5433565a021e7fc67f6b139901cb0c3f1b8e528cc6eb41", size = 19372, upload-time = "2026-05-14T10:48:08.292Z" },
 ]
 
 [[package]]

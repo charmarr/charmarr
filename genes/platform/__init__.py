@@ -43,11 +43,12 @@ def backup(charm: Any) -> Any:
     return VeleroBackupProvider(charm, relation_name=BACKUP, spec=spec)
 
 
-GENE = Gene(
-    name="platform",
-    offers=(
-        Offer(endpoint=LOGGING, create=logging),
-        Offer(endpoint=TRACING, create=tracing),
-        Offer(endpoint=BACKUP, create=backup),
-    ),
-)
+def gene(*, backup_claims: bool = True) -> Gene:
+    """Without `backup_claims`, for a charm whose app has no volumes of its own."""
+    offers = (Offer(endpoint=LOGGING, create=logging), Offer(endpoint=TRACING, create=tracing))
+    if backup_claims:
+        offers += (Offer(endpoint=BACKUP, create=backup),)
+    return Gene(name="platform", offers=offers)
+
+
+GENE = gene()

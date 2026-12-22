@@ -12,11 +12,15 @@ import shutil
 import subprocess
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import arrna.juju.ports
+import certifi
 import httpx
 import pytest
+from arrna.juju.ports import SystemClock
 from arrna.testing import FakeKube
 from fakes import Clock, KubeApi, Network
 from ops import testing
@@ -42,6 +46,9 @@ class Storage:
         monkeypatch.setattr(time, "sleep", self.clock.sleep)
         monkeypatch.setattr(time, "monotonic", lambda: self.clock.now)
         monkeypatch.setattr(time, "time", lambda: self.clock.now)
+        monkeypatch.setattr(
+            SystemClock, "now", lambda _: datetime.fromtimestamp(self.clock.now, UTC)
+        )
         self.kube = KubeApi(FakeKube(), MODEL, self.clock)
         self.network = Network({"kube.test": self.kube.handle})
         monkeypatch.setattr(
@@ -56,25 +63,14 @@ class Storage:
         self.ctx = testing.Context(CharmarrStorageCharm, app_name=APP, charm_root=charm)
 
     def _kube_config(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        config = {
-            "apiVersion": "v1",
-            "kind": "Config",
-            "clusters": [
-                {
-                    "name": "c",
-                    "cluster": {"server": "https://kube.test", "insecure-skip-tls-verify": True},
-                }
-            ],
-            "users": [{"name": "u", "user": {"token": "token"}}],
-            "contexts": [
-                {"name": "x", "context": {"cluster": "c", "user": "u", "namespace": MODEL}}
-            ],
-            "current-context": "x",
-        }
-        path = tmp_path / "kubeconfig"
-        path.write_text(json.dumps(config))
-        monkeypatch.setenv("KUBECONFIG", str(path))
-        monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
+        """The pod's service account, as Kubernetes mounts it."""
+        account = tmp_path / "serviceaccount"
+        account.mkdir()
+        (account / "token").write_text("token")
+        shutil.copy(certifi.where(), account / "ca.crt")
+        monkeypatch.setattr(arrna.juju.ports, "SERVICE_ACCOUNT", account)
+        monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "kube.test")
+        monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
 
     def _record_processes(self, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         """Background processes are recorded, not started."""

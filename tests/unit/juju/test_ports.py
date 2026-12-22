@@ -44,19 +44,27 @@ def test_kube_requests() -> None:
     port = kube(httpx.Response(200, json=MANIFEST), seen)
 
     assert port.get("v1", "PersistentVolume", "pv", None) == MANIFEST
+    port.find("batch/v1", "Job", "n", {"a": "1", "b": "2"})
     port.apply(MANIFEST)
     port.patch("apps/v1", "StatefulSet", "s", "n", {"spec": {}})
     port.delete("networking.k8s.io/v1", "NetworkPolicy", "p", "n")
 
     assert [(r.method, str(r.url).removeprefix("https://kube")) for r in seen] == [
         ("GET", "/api/v1/persistentvolumes/pv"),
+        ("GET", "/apis/batch/v1/namespaces/n/jobs?labelSelector=a%3D1%2Cb%3D2"),
         ("PATCH", "/apis/apps/v1/namespaces/n/deployments/a?fieldManager=arrna&force=true"),
         ("PATCH", "/apis/apps/v1/namespaces/n/statefulsets/s?fieldManager=arrna"),
         ("DELETE", "/apis/networking.k8s.io/v1/namespaces/n/networkpolicies/p"),
     ]
-    assert seen[1].headers["content-type"] == "application/apply-patch+yaml"
-    assert seen[2].headers["content-type"] == "application/strategic-merge-patch+json"
-    assert json.loads(seen[1].content) == MANIFEST
+    assert seen[2].headers["content-type"] == "application/apply-patch+yaml"
+    assert seen[3].headers["content-type"] == "application/strategic-merge-patch+json"
+    assert json.loads(seen[2].content) == MANIFEST
+
+
+def test_kube_find_returns_the_items() -> None:
+    port = kube(httpx.Response(200, json={"items": [MANIFEST]}), [])
+
+    assert port.find("apps/v1", "Deployment", "n", {"a": "1"}) == [MANIFEST]
 
 
 def test_kube_missing_object() -> None:

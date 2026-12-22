@@ -9,6 +9,7 @@ tests can judge both.
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -23,8 +24,6 @@ _KINDS = {
     "persistentvolumes": "PersistentVolume",
     "jobs": "Job",
 }
-# Kubernetes removes a finished permission check Job after its ttlSecondsAfterFinished.
-_JOB_TTL = 300.0
 
 
 def _json(status: int, body: Any) -> httpx.Response:
@@ -91,10 +90,11 @@ class KubeApi:
                 self._finish(job, result)
 
     def later(self, seconds: float) -> None:
-        """Let time pass. Finished Jobs past their TTL are removed, as Kubernetes does."""
+        """Let time pass. Finished Jobs past their ttlSecondsAfterFinished are removed."""
         self._clock.now += seconds
         for name, finished in list(self._finished.items()):
-            if self._clock.now - finished >= _JOB_TTL:
+            ttl = self.cluster.objects["Job", name]["spec"].get("ttlSecondsAfterFinished")
+            if ttl is not None and self._clock.now - finished >= ttl:
                 self.cluster.objects.pop(("Job", name), None)
                 del self._finished[name]
 
@@ -106,6 +106,8 @@ class KubeApi:
         self._finished[job["metadata"]["name"]] = self._clock.now
 
     def _created(self, kind: str, obj: dict[str, Any]) -> None:
+        created = datetime.fromtimestamp(self._clock.now, UTC)
+        obj["metadata"]["creationTimestamp"] = created.strftime("%Y-%m-%dT%H:%M:%SZ")
         if kind == "PersistentVolumeClaim" and not obj.get("status"):
             obj["status"] = {"phase": self.pvc_phase}
         elif kind == "PersistentVolume" and not obj.get("status"):
@@ -125,12 +127,22 @@ class KubeApi:
         except (IndexError, KeyError):
             return _json(404, _status(404, f"unknown path {request.url.path}"))
         current = self.cluster.objects.get((kind, name)) if name else None
+        if request.method == "GET" and not name:
+            return _json(200, {"items": self._list(kind, request.url.params.get("labelSelector"))})
         if request.method == "GET":
             return _json(200, current) if current else _json(404, _status(404, "not found"))
         response = self._write(request, api_version, kind, name, current)
         if response.status_code < 400:
             self.writes.append((request.method, kind, name))
         return response
+
+    def _list(self, kind: str, selector: str | None) -> list[dict[str, Any]]:
+        wanted = dict(pair.split("=", 1) for pair in selector.split(",")) if selector else {}
+        return [
+            obj
+            for (k, _), obj in sorted(self.cluster.objects.items())
+            if k == kind and wanted.items() <= (obj["metadata"].get("labels") or {}).items()
+        ]
 
     def _write(
         self,

@@ -75,6 +75,22 @@ Done in its own PR: the unit tests fake only the Kubernetes API, with what its c
 3. A released volume is really freed. Today's charm applies the volume without `claimRef`, which server-side apply keeps, so it stays `Released` and is rewritten on every hook. Proven on ck8s: a merge patch with `claimRef: null` frees it. This matters after removing and redeploying with `cleanup-on-remove=false`.
 4. `charmarr_storage_permission_check_ok` shows a failed check. Today the metrics are written before the check runs, and the result is forgotten between hooks, so it always says passed.
 
+Ported in the next PR, as `genes/shared_storage`: the volume, the permission check, the provider and the metrics are four genes. All four changes above pass. Two more, by the decision to use ArrNA's wording: a non-leader shows "Standby (non-leader)" as waiting, and "Checking storage permissions" is a waiting status instead of maintenance. The Istio endpoints are gone.
+
+How the check works: Kubernetes is the memory, not the charm. Every check Job is labelled with its user and group, and named after them and its start time. The newest finished Job for the configured IDs is the result. A new Job starts when there is none, or when the result is 4.5 minutes old, so each update-status can start one. Older Jobs are deleted once a newer one has finished. A containerless `Watch` runs a small probe while a Job runs, and wakes the charm the moment it ends.
+
+Cluster results on ck8s, with a locally packed charm:
+
+- Upgrade from `latest/edge` (rev 18, storage-class backend, a consumer related): same claim UID, a marker file written before the upgrade is still there, the consumer keeps its data, and the Job of the old charm is used as the last result. The first repeat check replaced it and deleted it.
+- Fresh deploy, hostpath backend: active. The Job finished at 13:11:55, and the charm published in the same second, woken by the `Watch`.
+- Permissions broken on the host with `chmod 555`, no config change: the next repeat check failed, the charm blocked with "Storage permission denied ...", the consumer's data was cleared, and the older Job was deleted. Repaired with `chmod 775`: the next check passed, the charm went active, the consumer got its data back, and the failed Job was deleted.
+- The repeat comes with update-status, so a change shows within 5 to 10 minutes: 8.5 minutes in this run. For quicker checks, lower `update-status-hook-interval`.
+- Not changed, but noted: a PV's volume source cannot change in Kubernetes, so a new `nfs-server` or `hostpath` on an existing volume is refused, as it was before. The charm now waits with Kubernetes' reason instead of failing the hook.
+
+### Changes to `arrna/`
+
+- `Kube.find(api_version, kind, namespace, labels)`: lists objects by label. The permission check finds its Jobs with it. Radarr's tests stay green.
+
 ## Tests on a plain cluster
 
 These need Kubernetes but no Juju. Run them by hand for now. Phase 7 adds them to the weekly run. Apply our handlers to a plain StatefulSet and check:
