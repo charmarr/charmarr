@@ -1,7 +1,6 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-import pytest
 from conftest import APP, CLUSTER_DNS, MODEL, NORDVPN, Charm, gateway, published
 from ops import testing
 
@@ -62,7 +61,7 @@ def test_the_charm_waits_for_pebble(charm: Charm) -> None:
 
     state = charm.deploy(charm.state(NORDVPN, containers=containers))
 
-    assert state.unit_status == testing.WaitingStatus("Waiting for Pebble")
+    assert state.unit_status == testing.WaitingStatus("Waiting for container gluetun")
 
 
 def test_tells_crowsnest_where_its_topology_is(charm: Charm) -> None:
@@ -77,7 +76,6 @@ def test_tells_crowsnest_where_its_topology_is(charm: Charm) -> None:
     }
 
 
-@pytest.mark.xfail(strict=True, reason="Today the charm trusts gluetun's cached public IP")
 def test_a_dead_tunnel_is_down_even_when_gluetun_says_otherwise(charm: Charm) -> None:
     relation = gateway()
     state = charm.deploy(charm.state(NORDVPN, relation))
@@ -89,7 +87,6 @@ def test_a_dead_tunnel_is_down_even_when_gluetun_says_otherwise(charm: Charm) ->
     assert (published(state, relation) or {}).get("vpn_connected") is False
 
 
-@pytest.mark.xfail(strict=True, reason="Today the hook retries gluetun's API for ~13s, twice")
 def test_a_down_vpn_does_not_stall_the_hook(charm: Charm) -> None:
     state = charm.deploy(charm.state(NORDVPN))
 
@@ -99,7 +96,6 @@ def test_a_down_vpn_does_not_stall_the_hook(charm: Charm) -> None:
     assert charm.clock.slept == 0
 
 
-@pytest.mark.xfail(strict=True, reason="Today the Istio ztunnel address is still published")
 def test_clients_get_only_the_cluster_cidrs(charm: Charm) -> None:
     relation = gateway()
 

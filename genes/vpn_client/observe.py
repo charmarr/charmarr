@@ -1,7 +1,6 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-from ipaddress import ip_address
 from typing import Any
 
 from arrna import Identity, Unknown
@@ -9,29 +8,16 @@ from arrna.ports import Kube
 from genes.vpn_client.decide import INIT
 from genes.vpn_client.facts import KillSwitchState
 from genes.vpn_client.kill_switch import SCRIPT_PATH
+from genes.vpn_gateway.observe import api_server
 
 
 def kill_switch(me: Identity, kube: Kube) -> KillSwitchState | Unknown:
-    slices = kube.find(
-        "discovery.k8s.io/v1",
-        "EndpointSlice",
-        "default",
-        {"kubernetes.io/service-name": "kubernetes"},
-    )
-    addresses = sorted(
-        {
-            str(ip_address(address))
-            for found in slices
-            for endpoint in found.get("endpoints") or []
-            for address in endpoint.get("addresses") or []
-        }
-    )
-    ports = {port["port"] for found in slices for port in found.get("ports") or []}
-    if not addresses or len(ports) != 1:
-        return Unknown(reason="Waiting for the Kubernetes API server's address")
+    api = api_server(kube)
+    if isinstance(api, Unknown):
+        return api
     pod = kube.get("v1", "Pod", me.unit.replace("/", "-"), me.model)
     return KillSwitchState(
-        api_addresses=tuple(addresses), api_port=ports.pop(), pod_guarded=_guarded(pod)
+        api_addresses=api.addresses, api_port=api.port, pod_guarded=_guarded(pod)
     )
 
 

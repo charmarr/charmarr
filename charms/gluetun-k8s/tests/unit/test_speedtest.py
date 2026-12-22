@@ -49,9 +49,10 @@ def speedtest(
         mounts={"tmp": testing.Mount(location="/tmp", source=folder)},
         execs={testing.Exec([BINARY], return_code=return_code, stdout=stdout, stderr="refused")},
     )
+    exporter = testing.Container("gluetun-exporter", can_connect=True)
     charm.run(
         charm.ctx.on.action("speedtest", params=params or {}),
-        charm.state(NORDVPN, containers={gluetun}, **changes),
+        charm.state(NORDVPN, containers={gluetun, exporter}, **changes),
     )
     assert charm.ctx.action_results is not None
     return charm.ctx.action_results
