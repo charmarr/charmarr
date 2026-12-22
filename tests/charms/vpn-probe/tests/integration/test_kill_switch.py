@@ -69,8 +69,37 @@ def juju(juju: jubilant.Juju) -> jubilant.Juju:
         resources={"probe-image": "ghcr.io/angelnu/pod-gateway:v1.13.0"},
     )
     juju.integrate(f"{PROBE}:vpn-gateway", f"{GLUETUN}:vpn-gateway")
-    juju.wait(_guarded, timeout=900)
+    try:
+        juju.wait(_guarded, error=_crashed, timeout=900)
+    except Exception:
+        _explain(juju)
+        raise
     return juju
+
+
+def _crashed(status: jubilant.Status) -> bool:
+    return any(
+        unit.workload_status.current == "error" for unit in status.get_units(GLUETUN).values()
+    )
+
+
+def _explain(juju: jubilant.Juju) -> None:
+    """What a failed setup needs looked at, as CI keeps nothing else."""
+    model = juju.model or ""
+    commands = [
+        ["get", "nodes", "-o", "wide"],
+        ["get", "pods", "-A", "-o", "wide"],
+        ["-n", "default", "get", "endpointslice", "-o", "yaml"],
+        ["-n", model, "describe", "pod", f"{GLUETUN}-0"],
+        *(
+            ["-n", model, "logs", f"{GLUETUN}-0", "-c", container, *previous, "--tail=80"]
+            for container in ("gluetun", "charm", "gateway-sidecar")
+            for previous in ([], ["--previous"])
+        ),
+    ]
+    for args in commands:
+        out = subprocess.run(["kubectl", *args], capture_output=True, text=True, timeout=60)
+        print(f"$ kubectl {' '.join(args)}\n{out.stdout}{out.stderr}", flush=True)
 
 
 def _pack() -> str:
