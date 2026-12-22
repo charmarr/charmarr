@@ -8,6 +8,7 @@ the charm runs in its containers. Tests assert what the charm leaves behind.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import time
@@ -160,7 +161,16 @@ def radarr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Radarr]:
 # --- relations
 
 
-def storage(pvc: str = "charmarr-shared", puid: int = 1000, pgid: int = 1000) -> testing.Relation:
+# Use the test runner's uid/gid so the mock filesystem ownership matches what
+# the EnsureOwner handler sees via Pebble's list_files (which stat()s the real
+# tmp_path directories).  A mismatch would make EnsureOwner report changes on
+# every engine pass, blocking the API phase and preventing Once effects like
+# RecyclarrSync from ever being applied.
+_UID = os.getuid()
+_GID = os.getgid()
+
+
+def storage(pvc: str = "charmarr-shared", puid: int = _UID, pgid: int = _GID) -> testing.Relation:
     data = {"pvc_name": pvc, "mount_path": "/data", "puid": puid, "pgid": pgid}
     return testing.Relation(
         "media-storage", remote_app_name="storage", remote_app_data={"config": json.dumps(data)}
