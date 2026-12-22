@@ -122,6 +122,7 @@ Not covered:
 
 - **DNS leaks.** Pods still ask the cluster DNS, which looks up outside names outside the VPN. pod-gateway expects clients to use the gateway's DNS on the tunnel. Neither charmarr-lib nor the gene does that today. Fix it with the gluetun port.
 - **Gluetun's own firewall has the same Cilium problem.** It allows only `cluster-cidrs`, so on Cilium gluetun's charm cannot reach the API server unless the operator adds its address, and its `install` hook times out. The client copies `cluster-cidrs` into its kill switch, so that address is then open on every port, not only the API's. Gluetun's port should find the API server itself, as the client gene does.
+- **A wrong pod CIDR in `cluster-cidrs` makes gluetun restart forever.** Its firewall then drops the kubelet's health checks, which on Cilium come from an address in the pod range. Found in CI: the runners give pods 10.100.0.0/16, ck8s gives 10.1.0.0/16. The test now finds the ranges from the cluster. Gluetun's port should find them itself too, so operators cannot get this wrong.
 - **A Juju controller outside the cluster** is blocked, as it was before. The charm then stops working, so it fails closed.
 - **Calico is not tested on a cluster**, by decision. The rules sit in the pod and do not depend on the CNI. Only the API server address does, and that is the Cilium case ck8s covers.
 
