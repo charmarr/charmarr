@@ -118,6 +118,6 @@ If the PR changes files under `terraform/`, also add the epic to the branches in
 - [x] Step 1's tests pass on the new charm.
 - [x] A second run writes nothing, asserted with the fakes.
 - Moved to phase 6: the real-image job.
-- [ ] On ck8s with a locally packed charm: fresh deploy with storage, VPN and a download client goes active, and an upgrade from `latest/edge` keeps the API key and settings.
+- [x] On ck8s with a locally packed charm: fresh deploy with storage and a download client goes active, and an upgrade from `latest/edge` keeps the API key and settings. The VPN is checked in the full stack test, which has a WireGuard key.
 - [x] Hook times are compared with the phase 1 table. Today 1400 ms, and 281 ms with only the runtime. Target when nothing changed: under 200 ms. Measured: 530 ms plain, 136 ms opt, 243 ms opt with three download clients.
 - [x] The old Radarr code is deleted, and `charm.py` is a recipe.
