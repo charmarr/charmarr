@@ -20,3 +20,15 @@ jobs:
       substrate: k8s
       substrate-channel: "1.32-classic/stable"
     secrets: inherit
+
+  # The same suites on the build with ArrNA's fast runtime.
+  integration-opt:
+    needs: quality
+    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
+    with:
+      charm-path: charms/radarr-k8s
+      use-parrot: false
+      substrate: k8s
+      substrate-channel: "1.32-classic/stable"
+      opt: true
+    secrets: inherit
