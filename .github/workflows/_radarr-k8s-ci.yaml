@@ -13,7 +13,7 @@ jobs:
 
   integration:
     needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
+    uses: charmarr/.github/.github/workflows/charm-integration.yaml@ci/faster-integration-setup-test
     with:
       charm-path: charms/radarr-k8s
       use-parrot: false
@@ -24,7 +24,7 @@ jobs:
   # The same suites on the build with ArrNA's fast runtime.
   integration-opt:
     needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
+    uses: charmarr/.github/.github/workflows/charm-integration.yaml@ci/faster-integration-setup-test
     with:
       charm-path: charms/radarr-k8s
       use-parrot: false
