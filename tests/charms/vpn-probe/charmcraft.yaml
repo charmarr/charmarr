@@ -1,0 +1,36 @@
+name: arrna-vpn-probe
+type: charm
+title: ArrNA VPN probe
+summary: A pod behind the VPN kill switch, for testing it. For tests only.
+description: |
+  Never published. Its workload does nothing; tests run commands in it to check
+  what the kill switch lets out of the pod.
+
+assumes:
+  - k8s-api
+  - juju >= 3.6
+
+base: ubuntu@24.04
+platforms:
+  amd64:
+
+parts:
+  charm:
+    source: .
+    plugin: uv
+    build-snaps: [astral-uv]
+
+containers:
+  probe:
+    resource: probe-image
+
+resources:
+  probe-image:
+    type: oci-image
+    description: Any image with sh, nc, dig, ping and iptables
+    upstream-source: ghcr.io/angelnu/pod-gateway:v1.13.0
+
+requires:
+  vpn-gateway:
+    interface: vpn-gateway
+    limit: 1

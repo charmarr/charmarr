@@ -62,6 +62,7 @@ dev = [
     { name = "coverage" },
     { name = "httpx" },
     { name = "hypothesis" },
+    { name = "jubilant" },
     { name = "ops", extra = ["testing"] },
     { name = "pydantic" },
     { name = "pyright" },
@@ -80,6 +81,7 @@ dev = [
     { name = "coverage", specifier = ">=7.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "hypothesis", specifier = ">=6.0" },
+    { name = "jubilant", specifier = ">=1.6" },
     { name = "ops", extras = ["testing"], specifier = ">=2.17" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pyright", specifier = ">=1.1" },
@@ -346,6 +348,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/72/34/14ca021ce8e5dfedc35312d08ba8bf51fdd999c576889fc2c24cb97f4f10/iniconfig-2.3.0.tar.gz", hash = "sha256:c76315c77db068650d49c5b56314774a7804df16fee4402c1f19d6d15d8c4730", size = 20503, upload-time = "2025-10-18T21:55:43.219Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/cb/b1/3846dd7f199d53cb17f49cba7e651e9ce294d8497c8c150530ed11865bb8/iniconfig-2.3.0-py3-none-any.whl", hash = "sha256:f631c04d2c48c52b84d0d0549c99ff3859c98df65b3101406327ecc7d53fbf12", size = 7484, upload-time = "2025-10-18T21:55:41.639Z" },
+]
+
+[[package]]
+name = "jubilant"
+version = "1.16.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fe/b7/eebd975557d19d186470333b5ee626e22fb853bd6757cf5470720f96414c/jubilant-1.16.0.tar.gz", hash = "sha256:d4449bcaae66bb86cf951bf362a2f33809ca7c4929c3aa321728406908ef75df", size = 39116, upload-time = "2026-12-17T23:49:57.142Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0d/8f/4d97f561d14196fbe1cf005885e38df64f9ebba9a1bef5891d34d71af34b/jubilant-1.16.0-py3-none-any.whl", hash = "sha256:dd7f7a78a1ab3f7e2d0de096eb607aa86d0f8aceccc2e96f0c80da0ed60f87a2", size = 41219, upload-time = "2026-12-17T23:49:56.054Z" },
 ]
 
 [[package]]

@@ -1,16 +1,27 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-from pydantic import BaseModel, Field
+from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
+
+from pydantic import BaseModel, Field, field_validator
+
+from arrna import Fact
+
+
+def split_cidrs(cidrs: str) -> list[IPv4Network | IPv6Network]:
+    return [ip_network(cidr, strict=False) for cidr in cidrs.replace(",", " ").split()]
 
 
 class VpnGatewayData(BaseModel):
-    """What the VPN gateway publishes. Fields as in charmarr-lib."""
+    """What the VPN gateway publishes. Fields as in charmarr-lib.
+
+    The pod's shell scripts use these values, so the addresses must be addresses.
+    """
 
     routing_method: str = "pod-gateway"
-    gateway_dns_name: str
+    gateway_dns_name: str = Field(pattern=r"^[A-Za-z0-9.-]+$")
     vxlan_id: int = Field(default=42, ge=1, le=16777215)
-    vxlan_ip_network: str = "172.16.0"
+    vxlan_ip_network: str = Field(default="172.16.0", pattern=r"^\d{1,3}\.\d{1,3}\.\d{1,3}$")
     vxlan_port: int = Field(default=4790, ge=1, le=65535)
     cluster_cidrs: str
     cluster_dns_ip: str
@@ -18,6 +29,30 @@ class VpnGatewayData(BaseModel):
     external_ip: str | None = None
     instance_name: str
 
+    @field_validator("cluster_cidrs")
+    @classmethod
+    def _networks(cls, value: str) -> str:
+        if not split_cidrs(value):
+            raise ValueError("no cluster CIDRs")
+        return value
+
+    @field_validator("cluster_dns_ip")
+    @classmethod
+    def _addresses(cls, value: str) -> str:
+        for address in value.split():
+            ip_address(address)
+        return value
+
 
 class VpnGatewayRequest(BaseModel):
     instance_name: str
+
+
+class KillSwitchState(Fact):
+    """What the kill switch must let through, and whether the running pod has it."""
+
+    api_addresses: tuple[str, ...]
+    """Where the Kubernetes API server really is. Cilium sends the service address there
+    before the pod's firewall sees it, so allowing the service CIDR is not enough."""
+    api_port: int
+    pod_guarded: bool

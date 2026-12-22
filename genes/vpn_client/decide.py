@@ -6,7 +6,8 @@ import hashlib
 from arrna import Absent, Desired, Identity, Peers, Waiting
 from arrna.contract import AnyEffect
 from arrna.effects import KubeObject, PodPart, Publish
-from genes.vpn_client.facts import VpnGatewayData, VpnGatewayRequest
+from genes.vpn_client import kill_switch
+from genes.vpn_client.facts import KillSwitchState, VpnGatewayData, VpnGatewayRequest
 
 ENDPOINT = "vpn-gateway"
 IMAGE = "ghcr.io/angelnu/pod-gateway:v1.13.0"
@@ -27,6 +28,8 @@ if ! ip route show default | grep -q .; then
 fi
 exec /bin/client_init.sh
 """
+# Before the routes change, so the pod is never open. If it fails, the pod does not start.
+_GUARDED_INIT_COMMAND = f"/bin/sh -eu {kill_switch.SCRIPT_PATH}\n{_INIT_COMMAND}"
 # The script ignores TERM, which holds every pod restart for the whole grace period.
 _SIDECAR_COMMAND = (
     "/bin/client_sidecar.sh & child=$!; trap 'kill $child; exit 0' TERM; wait $child"
@@ -60,7 +63,9 @@ def _container(gateway: VpnGatewayData, command: list[str]) -> dict[str, object]
     }
 
 
-def _parts(me: Identity, gateway: VpnGatewayData | None) -> list[AnyEffect]:
+def _parts(
+    me: Identity, gateway: VpnGatewayData | None, state: KillSwitchState | None = None
+) -> list[AnyEffect]:
     manifest = {
         "apiVersion": "v1",
         "kind": "ConfigMap",
@@ -74,15 +79,18 @@ def _parts(me: Identity, gateway: VpnGatewayData | None) -> list[AnyEffect]:
             Absent(effect=PodPart(kind="volume", name=VOLUME)),
             Absent(effect=PodPart(kind="annotation", name=HASH)),
         ]
-    content = settings(gateway)
-    # The pod reads the settings only when it starts, so a change must restart it.
-    digest = hashlib.sha256(f"settings.sh={content}".encode()).hexdigest()[:8]
+    data = {"settings.sh": settings(gateway)}
+    init = _INIT_COMMAND
+    if state is not None:
+        data[kill_switch.SCRIPT] = kill_switch.script(gateway, state)
+        init = _GUARDED_INIT_COMMAND
+    # The pod reads these files only when it starts, so a change must restart it.
+    content = "".join(f"{name}={data[name]}" for name in sorted(data))
+    digest = hashlib.sha256(content.encode()).hexdigest()[:8]
     return [
-        KubeObject(manifest={**manifest, "data": {"settings.sh": content}}),
+        KubeObject(manifest={**manifest, "data": data}),
         PodPart(
-            kind="init-container",
-            name=INIT,
-            value=_container(gateway, ["/bin/sh", "-c", _INIT_COMMAND]),
+            kind="init-container", name=INIT, value=_container(gateway, ["/bin/sh", "-c", init])
         ),
         PodPart(
             kind="container",
@@ -91,6 +99,31 @@ def _parts(me: Identity, gateway: VpnGatewayData | None) -> list[AnyEffect]:
         ),
         PodPart(kind="volume", name=VOLUME, value={"configMap": {"name": config_map(me)}}),
         PodPart(kind="annotation", name=HASH, value=digest),
+    ]
+
+
+def _old_policies(me: Identity) -> list[AnyEffect]:
+    """The NetworkPolicy kill switch charmarr-lib made. Cilium's is absent elsewhere."""
+    metadata = {"namespace": me.model}
+    return [
+        Absent(
+            effect=KubeObject(
+                manifest={
+                    "apiVersion": "networking.k8s.io/v1",
+                    "kind": "NetworkPolicy",
+                    "metadata": {**metadata, "name": f"{me.app}-vpn-killswitch"},
+                }
+            )
+        ),
+        Absent(
+            effect=KubeObject(
+                manifest={
+                    "apiVersion": "cilium.io/v2",
+                    "kind": "CiliumNetworkPolicy",
+                    "metadata": {**metadata, "name": f"{me.app}-vpn-killswitch-cilium"},
+                }
+            )
+        ),
     ]
 
 
@@ -103,3 +136,21 @@ def route(me: Identity, peers: Peers[VpnGatewayData]) -> Desired:
     gateway = peers.ready[0].data
     status = None if gateway.vpn_connected else Waiting(reason="Waiting for VPN connection")
     return Desired.of(request, *_parts(me, gateway), status=status)
+
+
+def guarded_route(me: Identity, peers: Peers[VpnGatewayData], state: KillSwitchState) -> Desired:
+    """As `route`, with a firewall that lets traffic out only through the tunnel.
+
+    Without a gateway the pod runs without the firewall too, so an app that must never reach
+    the internet directly has to refuse to run then.
+    """
+    plain = route(me, peers)
+    if not peers.ready:
+        effects = plain.effects
+    else:
+        gateway = peers.ready[0].data
+        effects = (plain.effects[0], *_parts(me, gateway, state))
+    # Until the pod has its own firewall, the old policies are all that guard it.
+    gone = not peers.ready and not peers.pending
+    retired = _old_policies(me) if state.pod_guarded or gone else []
+    return Desired.of(*effects, *retired, status=plain.status)

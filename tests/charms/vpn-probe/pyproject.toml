@@ -1,0 +1,11 @@
+[project]
+name = "arrna-vpn-probe"
+version = "0"
+requires-python = ">=3.12"
+dependencies = ["ops>=2.17", "pydantic>=2.0", "httpx>=0.27"]
+
+[project.optional-dependencies]
+integration = ["pytest>=8.0", "pytest-jubilant<2", "jubilant>=1.6"]
+
+[tool.uv]
+package = false
