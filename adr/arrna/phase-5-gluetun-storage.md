@@ -92,12 +92,51 @@ Cluster results on ck8s, with a locally packed charm:
 - `Kube.find(api_version, kind, namespace, labels)`: lists objects by label. The permission check finds its Jobs with it. Radarr's tests stay green.
 - A 403 from Kubernetes means "Deploy with --trust" only when RBAC refused, that is when the message names the user who cannot make the call, or gives no reason. Admission checks answer 403 too: a resize the storage class cannot do came back as "Not allowed to patch", found by the storage itest and reproduced on ck8s. Now the charm blocks with "PVC resize failed" and logs Kubernetes' reason.
 
+## Kill switch
+
+The kill switch moves from Kubernetes network policies into the pod. It fixes [#216](https://github.com/charmarr/charmarr/issues/216): on Cilium the charm could lock itself out of the API server and never recover.
+
+**Before:** charmarr-lib applied a NetworkPolicy, then on Cilium a second CiliumNetworkPolicy to let the API server through. Cilium matches IP ranges only for traffic leaving the cluster, unlike Calico, so the two objects worked differently on each CNI. If the second object was missing, for example after one failed CRD lookup, the first blocked the charm from Kubernetes, and it could never create the second.
+
+**Now:** `vpn_client.gene(kill_switch=True)` writes a firewall script into the gateway ConfigMap, and the init container runs it before pod-gateway's own setup. It sets `iptables` and `ip6tables` rules in the pod's network, which every container in the pod shares:
+
+- Drop everything leaving the pod, set first so nothing gets out while the rules are built.
+- Allow loopback, the VXLAN tunnel, and replies to connections from outside, such as the kubelet's health checks from the node.
+- Allow the cluster CIDRs the gateway publishes.
+- Allow the API server's real address and port, read from the `kubernetes` EndpointSlice. On Cilium the service address is rewritten to it before the pod's firewall sees it, so the service CIDR alone is not enough.
+- Reject the rest, so blocked connections fail at once.
+
+What this changes:
+
+- **Same on every CNI**, including ones that do not enforce network policies at all.
+- **No lockout:** the charm creates no policy objects.
+- **No gap at start-up:** the app starts only after the firewall is up. If the script fails, the pod does not start.
+- **No CNI detection** and no permission for network policies.
+- **Only the gateway containers can change the rules.** They have `NET_ADMIN`; the app and charm containers do not. A network policy is enforced outside the pod, so it does not depend on that, but this one is our own image.
+- **Gateway data is validated.** It goes into shell scripts, so CIDRs, DNS IPs, the gateway name and the VXLAN network must be what they say. Anything else makes the data pending, and nothing changes.
+- **Upgrades:** the old policies stay until the running pod has finished the firewall script, then they are deleted. When the gateway is gone, they go with the rest.
+- **API server address unknown:** the gene waits, and changes nothing.
+- A new API server address changes the script, so the pod restarts.
+
+Not covered:
+
+- **DNS leaks.** Pods still ask the cluster DNS, which looks up outside names outside the VPN. pod-gateway expects clients to use the gateway's DNS on the tunnel. Neither charmarr-lib nor the gene does that today. Fix it with the gluetun port.
+- **Gluetun's own firewall has the same Cilium problem.** It allows only `cluster-cidrs`, so on Cilium gluetun's charm cannot reach the API server unless the operator adds its address, and its `install` hook times out. The client copies `cluster-cidrs` into its kill switch, so that address is then open on every port, not only the API's. Gluetun's port should find the API server itself, as the client gene does.
+- **A Juju controller outside the cluster** is blocked, as it was before. The charm then stops working, so it fails closed.
+- **Calico is not tested on a cluster**, by decision. The rules sit in the pod and do not depend on the CNI. Only the API server address does, and that is the Cilium case ck8s covers.
+
+Tested:
+
+- unit tests in `tests/unit/genes/test_kill_switch.py`;
+- the generated script against real `iptables` in the pod-gateway image: it is safe to run twice, blocks the internet over TCP, UDP, ICMP and IPv6, keeps loopback, and fails on bad input;
+- on ck8s with `tests/charms/vpn-probe`, 9 checks pass in under 6 minutes. Gluetun there uses the `custom` provider against 192.0.2.1, an address that never answers, so the VPN cannot connect. A real provider must not be used: ProtonVPN completed a handshake with a random key, and the first run's "blocked" check then passed traffic out through the VPN. The test charm has only the kill switch; see its `tests/integration/test_kill_switch.py`.
+
 ## Tests on a plain cluster
 
 These need Kubernetes but no Juju. Run them by hand for now. Phase 7 adds them to the weekly run. Apply our handlers to a plain StatefulSet and check:
 
 - traffic leaves through the VPN address
-- the kill switch blocks traffic when the VPN stops, and is removed cleanly
+- the kill switch blocks traffic when the VPN stops, and is removed cleanly (done with `tests/charms/vpn-probe`, see above)
 - VXLAN ID and CIDR changes reach the client
 - the shared volume is mounted, and unmounted again
 
