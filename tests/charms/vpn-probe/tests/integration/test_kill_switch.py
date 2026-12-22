@@ -18,6 +18,7 @@ import secrets
 import subprocess
 import sys
 from collections.abc import Callable
+from ipaddress import ip_network
 from pathlib import Path
 
 import jubilant
@@ -28,8 +29,6 @@ PROBE = "probe"
 POD = f"{PROBE}-0"
 GLUETUN = "gluetun"
 GLUETUN_CHANNEL = os.environ.get("CHARMARR_GLUETUN_CHANNEL", "latest/edge")
-# Canonical Kubernetes' defaults, as on ck8s and the CI runners.
-CLUSTER_CIDRS = os.environ.get("CHARMARR_CLUSTER_CIDRS", "10.1.0.0/16,10.152.183.0/24")
 TUNNEL_GATEWAY = "172.16.0.1"
 INTERNET = ("1.1.1.1", 443)
 INTERNET_V6 = ("2606:4700:4700::1111", 443)
@@ -57,7 +56,7 @@ def juju(juju: jubilant.Juju) -> jubilant.Juju:
             "wireguard-addresses": "10.64.0.2/32",
             # Gluetun's own firewall needs the API server too. On Cilium it is outside the
             # pod and service CIDRs. Gluetun's port will find it by itself.
-            "cluster-cidrs": f"{CLUSTER_CIDRS},{api_server()[0]}/32",
+            "cluster-cidrs": cluster_cidrs(),
             "wireguard-private-key-secret": str(secret),
         },
     )
@@ -177,6 +176,33 @@ def api_server() -> tuple[str, int]:
     )
     item = json.loads(found.stdout)["items"][0]
     return item["endpoints"][0]["addresses"][0], item["ports"][0]["port"]
+
+
+def cluster_cidrs() -> str:
+    """The pod and service networks this cluster uses, and the API server's address.
+
+    Clusters differ: ck8s gives pods 10.1.0.0/16, the CI runners 10.100.0.0/16. A missing pod
+    network makes gluetun's firewall drop the kubelet's health checks, and gluetun restarts
+    forever. The service address is widened to Canonical Kubernetes' /24.
+    """
+    if declared := os.environ.get("CHARMARR_CLUSTER_CIDRS"):
+        return declared
+    nodes = kube_all("get", "nodes")["items"]
+    node_ips = {a["address"] for n in nodes for a in n["status"].get("addresses", [])}
+    pods = kube_all("get", "pods", "-A")["items"]
+    pod_ips = {p["status"]["podIP"] for p in pods if p["status"].get("podIP")} - node_ips
+    service = kube_all("-n", "default", "get", "service", "kubernetes")["spec"]["clusterIP"]
+    networks = {str(ip_network(f"{ip}/16", strict=False)) for ip in pod_ips}
+    networks.add(str(ip_network(f"{service}/24", strict=False)))
+    networks.add(f"{api_server()[0]}/32")
+    return ",".join(sorted(networks))
+
+
+def kube_all(*args: str) -> dict:
+    out = subprocess.run(
+        ["kubectl", *args, "-o", "json"], check=True, capture_output=True, text=True, timeout=60
+    )
+    return json.loads(out.stdout)
 
 
 BLOCKED: list[tuple[str, Callable[[], str]]] = [
