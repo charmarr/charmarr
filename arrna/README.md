@@ -4,6 +4,41 @@ ArrNA (meant to be pronounced as R-N-A and stands for ArrNA is not Not an Acrony
 
 The rules ArrNA is built on are in [`adr/arrna/adr-001-contract.md`](../adr/arrna/adr-001-contract.md). This page is for writing charms with it.
 
+## Why ArrNA?
+
+A charm says **what** should be true, and ArrNA works out **how**, the same way for every charm. Plain `ops` charms, like the first Charmarr charms, hand-code that in each charm's event handlers.
+
+| | Plain ops charms | ArrNA |
+| --- | --- | --- |
+| What a charm holds | event handlers, each doing part of the work | a list of genes, with a little config |
+| Radarr's `src/` | 913 lines | 116 lines |
+| Storage's `src/` | 946 lines | 54 lines |
+| Shared features | a library, plus code repeated in each charm | genes, reused as they are |
+| What a hook does | depends on which event fired | the same loop on every event |
+| Writes | often rewrites what is already there | reads first, writes only the difference |
+| Tests | mock `ops` and the Kubernetes client, check calls | fake only the outside world, check the result |
+| Dependencies | ops, lightkube, charmarr-lib | pydantic, plus ops and httpx for Juju |
+
+The code did not vanish: it moved into `genes/` and `arrna/`. The gain is that it is written once. Sonarr is a recipe much like Radarr's, not another 900 lines.
+
+What that buys:
+
+- **Fewer event bugs.** Every event runs the same loop over the current state. There is no "only on config-changed" logic to get wrong, and no state carried between hooks.
+- **Safe by default.** Anything unknown is left alone, and something is removed only when a gene asks for it. Missing or invalid relation data cannot make a charm tear things down.
+- **Fix once, fixed everywhere.** A fix in a gene or a port reaches every charm that uses it, with no library release. Ubuntu 26.04's broken `dig` was fixed in `vpn_client` for every VPN client at once.
+- **Tests that catch real bugs.** Decisions are pure functions, so tests are quick and check what the charm leaves behind. A second run writing nothing proves the charm does not churn.
+- **Speed in one place.** The fast runtime and other speed work live in the framework, so every charm gets them unchanged.
+- **Readable charms.** `charm.py` reads like a description of the app.
+
+What it costs:
+
+- **It is our own framework.** We maintain it, and newcomers learn facts, genes and effects instead of plain ops, which every Juju developer knows. This page is meant to shorten that.
+- **Debugging goes through the engine.** When something is wrong, look for the fact that is unknown or the effect that failed, not for a handler. Status reasons point there.
+- **Third-party charm libraries need wrapping** with `Offer`, such as the Prometheus and Grafana ones.
+- **The contract is a bet.** Once frozen, a mistake in it is expensive to change.
+
+For a family of similar charms that share most features, it pays off. For a one-off charm, plain ops is simpler.
+
 ## The idea in one picture
 
 ```mermaid
