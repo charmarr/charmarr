@@ -80,6 +80,18 @@ def test_kube_missing_object() -> None:
     ("answer", "message", "needs_human"),
     [
         (httpx.Response(403), "Not allowed to get Pod p. Deploy with --trust", True),
+        (
+            httpx.Response(
+                403, json={"message": 'pods "p" is forbidden: User "u" cannot get resource "pods"'}
+            ),
+            "Not allowed to get Pod p. Deploy with --trust",
+            True,
+        ),
+        (
+            httpx.Response(403, json={"message": 'pods "p" is forbidden: only bigger, please'}),
+            'refused to get Pod p: pods "p" is forbidden: only bigger',
+            False,
+        ),
         (httpx.Response(500, text="oops"), "refused to get Pod p: status 500", False),
         (httpx.ConnectError("x"), r"No answer from Kubernetes \(ConnectError\)", False),
     ],

@@ -303,11 +303,21 @@ class RealKube:
             raise PortError(f"No answer from Kubernetes ({type(e).__name__})") from e
         if response.status_code == 404 and method != "PATCH":
             return None
-        if response.status_code == 403:
+        # Admission checks refuse with 403 too, such as a resize the storage class cannot do.
+        if response.status_code == 403 and _not_permitted(response):
             raise PortError(f"Not allowed to {what}. Deploy with --trust", needs_human=True)
         if response.is_error:
             raise PortError(f"Kubernetes refused to {what}: {_reason(response)}")
         return response.json()
+
+
+def _not_permitted(response: httpx.Response) -> bool:
+    """Whether RBAC refused: 'pods "p" is forbidden: User "u" cannot get resource ...'.
+
+    Without a reason, assume so.
+    """
+    message = _reason(response)
+    return "is forbidden: User " in message or message == f"status {response.status_code}"
 
 
 def _reason(response: httpx.Response) -> str:
