@@ -118,6 +118,8 @@ What this changes:
 - **API server address unknown:** the gene waits, and changes nothing.
 - A new API server address changes the script, so the pod restarts.
 
+**Ubuntu 26.04 breaks pod-gateway, kill switch or not.** Its AppArmor 5 has a profile for `/usr/bin/dig` that also applies inside containers, and it forbids `dig` to signal itself. Every `dig` then crashes on exit, and pod-gateway's scripts stop, so no client pod starts. CI's runner image picked this up in December. The gene runs a copy at `/tmp/bin/dig` instead, which no profile matches. It also changes the pod template, so Radarr's pod restarts once on upgrade when related to a gateway. Found with a VM built like the CI runner, where a plain pod with `dig` crashed the same way. Worth reporting to Ubuntu: the profile needs a signal rule for itself.
+
 Not covered:
 
 - **DNS leaks.** Pods still ask the cluster DNS, which looks up outside names outside the VPN. pod-gateway expects clients to use the gateway's DNS on the tunnel. Neither charmarr-lib nor the gene does that today. Fix it with the gluetun port.

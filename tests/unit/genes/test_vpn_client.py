@@ -38,6 +38,9 @@ def test_gateway_routes_the_pod(radarr: Radarr) -> None:
     )
     assert sidecar["command"][:2] == ["/bin/sh", "-c"]
     assert "trap" in sidecar["command"][2]
+    # Not /usr/bin/dig, which Ubuntu 26.04's AppArmor breaks in containers too.
+    init = pod(radarr)["spec"]["initContainers"][0]
+    assert all("cp /usr/bin/dig /tmp/bin/dig" in c["command"][2] for c in (init, sidecar))
     assert "charmarr.io/gateway-client-config-hash" in pod(radarr)["metadata"]["annotations"]
     assert radarr.fakes.relations.published["vpn-gateway"] == {"instance_name": "radarr"}
     assert report.waiting == ()

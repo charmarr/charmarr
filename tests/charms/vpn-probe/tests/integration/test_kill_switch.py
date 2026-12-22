@@ -31,6 +31,9 @@ GLUETUN = "gluetun"
 GLUETUN_CHANNEL = os.environ.get("CHARMARR_GLUETUN_CHANNEL", "latest/edge")
 TUNNEL_GATEWAY = "172.16.0.1"
 INTERNET = ("1.1.1.1", 443)
+# Ubuntu 26.04's AppArmor makes /usr/bin/dig crash on exit, also in containers, so a check
+# with it would pass or fail whatever the network did. A copy elsewhere is not confined.
+DIG = "cp /usr/bin/dig /tmp/dig && /tmp/dig"
 INTERNET_V6 = ("2606:4700:4700::1111", 443)
 
 
@@ -212,7 +215,7 @@ def kube_all(*args: str) -> dict:
 
 BLOCKED: list[tuple[str, Callable[[], str]]] = [
     ("tcp", lambda: f"nc -z -w3 {INTERNET[0]} {INTERNET[1]}"),
-    ("udp", lambda: "dig +tries=1 +time=3 @1.1.1.1 example.com"),
+    ("udp", lambda: f"{DIG} +tries=1 +time=3 @1.1.1.1 example.com"),
     ("icmp", lambda: "ping -c1 -W3 1.1.1.1"),
     ("ipv6", lambda: f"nc -z -w3 {INTERNET_V6[0]} {INTERNET_V6[1]}"),
 ]
@@ -230,7 +233,7 @@ def test_the_internet_is_blocked(juju: jubilant.Juju) -> None:
 
 def test_the_tunnel_and_the_cluster_are_reachable(juju: jubilant.Juju) -> None:
     assert succeeds(juju, PROBE, f"ping -c1 -W3 {TUNNEL_GATEWAY}"), "the tunnel is down"
-    assert succeeds(juju, PROBE, "dig +short +tries=2 kubernetes.default.svc.cluster.local")
+    assert succeeds(juju, PROBE, f"{DIG} +short +tries=2 kubernetes.default.svc.cluster.local")
 
 
 def test_the_charm_still_reaches_kubernetes_and_juju(juju: jubilant.Juju) -> None:
