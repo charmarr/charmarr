@@ -110,6 +110,12 @@ class Kube(Port, Protocol):
     def get(
         self, api_version: str, kind: str, name: str, namespace: str | None
     ) -> dict[str, Any] | None: ...
+    def find(
+        self, api_version: str, kind: str, namespace: str | None, labels: Mapping[str, str]
+    ) -> list[dict[str, Any]]:
+        """Every object of the kind with all these labels."""
+        ...
+
     def apply(self, manifest: Mapping[str, Any]) -> dict[str, Any]:
         """Server-side apply. Return the resulting object."""
         ...

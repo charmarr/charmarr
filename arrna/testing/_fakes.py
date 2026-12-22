@@ -174,6 +174,15 @@ class FakeKube:
     ) -> dict[str, Any] | None:
         return deepcopy(self.objects.get((kind, name)))
 
+    def find(
+        self, api_version: str, kind: str, namespace: str | None, labels: Mapping[str, str]
+    ) -> list[dict[str, Any]]:
+        return [
+            deepcopy(obj)
+            for (k, _), obj in sorted(self.objects.items())
+            if k == kind and labels.items() <= (obj["metadata"].get("labels") or {}).items()
+        ]
+
     def apply(self, manifest: Mapping[str, Any]) -> dict[str, Any]:
         key = (manifest["kind"], manifest["metadata"]["name"])
         merged = _merge_patch(self.objects.get(key, {}), manifest)

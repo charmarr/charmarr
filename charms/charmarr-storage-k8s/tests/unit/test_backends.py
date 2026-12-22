@@ -5,9 +5,6 @@ import pytest
 from conftest import HOSTPATH, NATIVE_NFS, PV, PVC, STORAGE_CLASS, Storage
 from ops import testing
 
-# Today's charm does this differently, on purpose. Remove the mark once the new charm passes.
-CHANGE = pytest.mark.xfail(strict=True, reason="intended behaviour change, phase 5")
-
 
 def test_storage_class_creates_the_claim(storage: Storage) -> None:
     config = {**STORAGE_CLASS, "access-mode": "ReadWriteOnce"}
@@ -108,9 +105,6 @@ def test_a_config_change_updates_the_volume(
     assert volume["spec"][field] == value
 
 
-# Today's charm applies the volume without `claimRef`, which server-side apply keeps:
-# proven on ck8s, the volume stays Released and is rewritten on every hook.
-@CHANGE
 @pytest.mark.parametrize("config", [NATIVE_NFS, HOSTPATH])
 def test_a_released_volume_is_freed_for_the_new_claim(
     storage: Storage, config: dict[str, str]

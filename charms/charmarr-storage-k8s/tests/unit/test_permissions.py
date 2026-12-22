@@ -1,12 +1,8 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-import pytest
 from conftest import PVC, STORAGE_CLASS, Storage, consumer, published
 from ops import testing
-
-# Today's charm does this differently, on purpose. Remove the mark once the new charm passes.
-CHANGE = pytest.mark.xfail(strict=True, reason="intended behaviour change, phase 5")
 
 DENIED = "Storage permission denied for puid=1000 pgid=1000. Check ownership on storage backend."
 
@@ -52,19 +48,16 @@ def test_a_failed_check_blocks_and_takes_the_claim_back(storage: Storage) -> Non
     assert published(state, radarr) is None
 
 
-# Today a check still running after 30 seconds of waiting blocks with "Bad storage backend".
-@CHANGE
 def test_while_the_first_check_runs_nothing_is_published(storage: Storage) -> None:
     radarr = consumer()
     storage.kube.job_result = None
 
     state = storage.reconcile(storage.state(STORAGE_CLASS, radarr))
 
-    assert state.unit_status == testing.MaintenanceStatus("Checking storage permissions")
+    assert state.unit_status == testing.WaitingStatus("Checking storage permissions")
     assert published(state, radarr) is None
 
 
-@CHANGE
 def test_the_hook_does_not_wait_for_the_check(storage: Storage) -> None:
     storage.kube.job_result = None
 
@@ -101,7 +94,6 @@ def test_a_new_user_is_published_only_once_it_can_write(storage: Storage) -> Non
     assert data is not None and data["puid"] == 2000
 
 
-@CHANGE
 def test_the_check_repeats_and_notices_broken_and_repaired_permissions(storage: Storage) -> None:
     radarr = consumer()
     state = storage.reconcile(storage.state(STORAGE_CLASS, radarr))

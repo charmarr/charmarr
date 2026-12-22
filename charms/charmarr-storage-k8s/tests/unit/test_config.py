@@ -34,5 +34,5 @@ def test_incomplete_config_blocks_and_creates_nothing(
 def test_other_units_stand_by(storage: Storage) -> None:
     state = storage.reconcile(storage.state(STORAGE_CLASS, leader=False))
 
-    assert state.unit_status == testing.ActiveStatus("Standby (leader manages storage)")
+    assert state.unit_status == testing.WaitingStatus("Standby (non-leader)")
     assert storage.kube.writes == []

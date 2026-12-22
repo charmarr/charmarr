@@ -24,7 +24,7 @@ _SUFFIXES: dict[str, int] = {
 _QUANTITY_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([KMGTPE]i?|k)?\s*$")
 
 
-def parse_quantity_to_bytes(value: str) -> int | None:
+def to_bytes(value: str) -> int | None:
     """Parse a K8s resource quantity string (e.g. "100Gi", "1.5Ti") to bytes.
 
     Returns None if the input is empty, malformed, or uses an unsupported

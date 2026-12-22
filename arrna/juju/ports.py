@@ -225,6 +225,15 @@ class RealKube:
     ) -> dict[str, Any] | None:
         return self._send("GET", api_version, kind, name, namespace)
 
+    def find(
+        self, api_version: str, kind: str, namespace: str | None, labels: Mapping[str, str]
+    ) -> list[dict[str, Any]]:
+        selector = ",".join(f"{key}={value}" for key, value in labels.items())
+        found = self._send(
+            "GET", api_version, kind, "", namespace, params={"labelSelector": selector}
+        )
+        return list((found or {}).get("items", []))
+
     def apply(self, manifest: Mapping[str, Any]) -> dict[str, Any]:
         metadata = manifest["metadata"]
         result = self._send(
@@ -270,18 +279,22 @@ class RealKube:
         content_type: str = "application/json",
         body: Mapping[str, Any] | None = None,
         force: bool = False,
+        params: Mapping[str, str] | None = None,
     ) -> dict[str, Any] | None:
-        """Return the object, or None if there is none."""
+        """Return the object, or None if there is none. Without a name, the list."""
         root = "apis" if "/" in api_version else "api"
         place = f"namespaces/{namespace}/" if namespace else ""
-        params = {"fieldManager": FIELD_MANAGER} if method == "PATCH" else {}
+        params = dict(params or {})
+        if method == "PATCH":
+            params["fieldManager"] = FIELD_MANAGER
         if force:
             params["force"] = "true"
-        what = f"{method.lower()} {kind} {name}"
+        what = f"{method.lower()} {kind} {name}".rstrip()
+        path = f"/{root}/{api_version}/{place}{plural(kind)}"
         try:
             response = self._client.request(
                 method,
-                f"/{root}/{api_version}/{place}{plural(kind)}/{name}",
+                f"{path}/{name}" if name else path,
                 params=params,
                 content=json.dumps(body) if body is not None else None,
                 headers={"Content-Type": content_type},
