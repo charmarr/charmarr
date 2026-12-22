@@ -7,7 +7,8 @@ from arrna import Absent, Desired, Identity, Peers, Waiting
 from arrna.contract import AnyEffect
 from arrna.effects import KubeObject, PodPart, Publish
 from genes.vpn_client import kill_switch
-from genes.vpn_client.facts import KillSwitchState, VpnGatewayData, VpnGatewayRequest
+from genes.vpn_client.facts import KillSwitchState
+from genes.vpn_gateway.facts import VpnGatewayData, VpnGatewayRequest
 
 ENDPOINT = "vpn-gateway"
 IMAGE = "ghcr.io/angelnu/pod-gateway:v1.13.0"

@@ -1,8 +1,7 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-import pytest
-from conftest import APP, CUSTOM, NORDVPN, Charm, environment
+from conftest import API_SERVER, APP, CUSTOM, NORDVPN, Charm, environment
 
 
 def test_gluetun_waits_for_a_privileged_pod(charm: Charm) -> None:
@@ -27,11 +26,19 @@ def test_gluetun_runs_wireguard_with_the_users_key(charm: Charm) -> None:
         "VPN_TYPE": "wireguard",
         "WIREGUARD_PRIVATE_KEY": "wg-private-key",
         "VPN_BLOCK_OTHER_TRAFFIC": "true",
-        "FIREWALL_OUTBOUND_SUBNETS": "10.1.0.0/16,10.152.183.0/24",
+        "FIREWALL_OUTBOUND_SUBNETS": f"10.1.0.0/16,10.152.183.0/24,{API_SERVER}/32",
         "DOT": "off",
         "SERVER_COUNTRIES": "Netherlands",
         "SERVER_CITIES": "Amsterdam",
     }
+
+
+def test_the_api_server_is_let_out_once(charm: Charm) -> None:
+    cidrs = f"10.1.0.0/16,{API_SERVER}/32"
+
+    state = charm.deploy(charm.state(NORDVPN | {"cluster-cidrs": cidrs}))
+
+    assert environment(state)["FIREWALL_OUTBOUND_SUBNETS"] == cidrs
 
 
 def test_a_custom_server_gets_its_endpoint_and_key(charm: Charm) -> None:
@@ -105,7 +112,6 @@ def test_a_vpn_flap_does_not_restart_the_pod(charm: Charm) -> None:
     assert charm.statefulset()["metadata"]["generation"] == generation
 
 
-@pytest.mark.xfail(strict=True, reason="ArrNA writes only differences; today every hook patches")
 def test_a_settled_charm_writes_nothing(charm: Charm) -> None:
     state = charm.deploy(charm.state(NORDVPN))
     writes = len(charm.kube.writes)

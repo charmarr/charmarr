@@ -54,7 +54,11 @@ def test_a_secret_without_the_key_blocks(charm: Charm) -> None:
 
 def test_overrides_skip_validation_and_the_key(charm: Charm) -> None:
     overrides = '{"VPN_SERVICE_PROVIDER": "custom", "VPN_TYPE": "openvpn", "OPENVPN_USER": "me"}'
-    config = {"cluster-cidrs": "10.1.0.0/16", "custom-overrides": overrides}
+    config = {
+        "cluster-cidrs": "10.1.0.0/16",
+        "custom-overrides": overrides,
+        "wireguard-private-key-secret": None,
+    }
 
     state = charm.deploy(charm.state(config, secrets=set()))
 

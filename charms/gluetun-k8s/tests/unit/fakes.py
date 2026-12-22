@@ -121,12 +121,16 @@ class Gluetun:
             raise httpx.ConnectError("Connection refused", request=request)
         if request.url.path == "/v1/publicip/ip":
             return _json(200, {"public_ip": self.public_ip})
+        if request.url.path == "/v1/vpn/status":
+            # Gluetun says running whether or not its tunnel works.
+            return _json(200, {"status": "running"})
         return _json(404, {})
 
     def internet(self, request: httpx.Request) -> httpx.Response:
+        """Cloudflare's trace, as everything else, reached only through the tunnel."""
         if not self.tunnel_up:
             raise httpx.ConnectTimeout("Timed out", request=request)
-        return _json(200, {"ip": self.public_ip})
+        return httpx.Response(200, text=f"fl=1\nip={self.public_ip}\nloc=NL\n")
 
 
 class Network:

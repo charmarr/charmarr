@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [[package]]
@@ -43,35 +43,6 @@ wheels = [
 ]
 
 [[package]]
-name = "charmarr-lib-core"
-version = "0.18.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "charmarr-lib-krm" },
-    { name = "httpx" },
-    { name = "lightkube" },
-    { name = "ops" },
-    { name = "pydantic" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/0e/b3/bcce848b712da8a7f31b7bc316a028a214f4ba2187fd2c4edc10d55c913e/charmarr_lib_core-0.18.0.tar.gz", hash = "sha256:88685199456a0de3e1aebdefada5c636ef5eb677a4480b05dcd33d4b8cdcd988", size = 49531, upload-time = "2026-06-01T21:08:45.236Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a8/c3/07c94763020211c03f9ddf2767c8756ec7f2f5bb3775c5887ff60104a757/charmarr_lib_core-0.18.0-py3-none-any.whl", hash = "sha256:5755855e4f43cfb4ee3d709653a4067511a5648c653ae2bc44addf25094503b6", size = 49217, upload-time = "2026-06-01T21:08:43.981Z" },
-]
-
-[[package]]
-name = "charmarr-lib-krm"
-version = "0.1.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "lightkube" },
-    { name = "tenacity" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/53/c2/a0cd475fa0d3a81836801825e5d2767f6cefc9238e2007ab39107731516a/charmarr_lib_krm-0.1.2.tar.gz", hash = "sha256:c3c89e665b576ef676240d29f1f4ac7d29f6ed2ee6a9d5fc720028c1776d0fd0", size = 5911, upload-time = "2026-01-15T23:04:07.918Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/c2/139907b494f3998940ae88465852e13475065d2cc090f7f212e4b176d3d8/charmarr_lib_krm-0.1.2-py3-none-any.whl", hash = "sha256:dcfd192777d4def6c3e8f482dbc19c6cf30ec47d78ac5c0e5b13a99d75eb5c73", size = 5004, upload-time = "2026-01-15T23:04:06.569Z" },
-]
-
-[[package]]
 name = "charmarr-lib-testing"
 version = "0.8.1"
 source = { registry = "https://pypi.org/simple" }
@@ -88,21 +59,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/7a/cb/2a3849981524ca79b6b2d90b1fc2fb9cf6e3d9bf8c85873b210d709be252/charmarr_lib_testing-0.8.1.tar.gz", hash = "sha256:e8019780498e3d555d2b6665a04ccd834244bc517ee83197997598f7141326de", size = 15526, upload-time = "2026-08-20T20:26:13.506Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/cc/cd/cc838d5e2a448be4eef36869f2cbedc5dbf401976f621c767b2bddcdca52/charmarr_lib_testing-0.8.1-py3-none-any.whl", hash = "sha256:cfc53bb80ae78ac7b710a41aad5673dd75755ea6a9059ee4126f1d585e396865", size = 19195, upload-time = "2026-08-20T20:26:12.443Z" },
-]
-
-[[package]]
-name = "charmarr-lib-vpn"
-version = "0.6.4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "charmarr-lib-krm" },
-    { name = "lightkube" },
-    { name = "ops" },
-    { name = "pydantic" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/4b/c4/774eb413d682f321d5669d96ffb3f5702c08bee1877216577a70c8333d4c/charmarr_lib_vpn-0.6.4.tar.gz", hash = "sha256:792ceaaf72a0b6dc9a5130352a052f6289c2c8646104a3cd97bbc0609147e0e6", size = 19459, upload-time = "2026-09-23T18:22:43.755Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/09/ef/94c570d89b76a231ac70d306a56b409e60496cbcb48c60c8224ddd09c8ae/charmarr_lib_vpn-0.6.4-py3-none-any.whl", hash = "sha256:fcc1527f7af8411f8801978188ce451ab4db24a9b44584ac34b9613af5d5bd58", size = 16036, upload-time = "2026-09-23T18:22:42.569Z" },
 ]
 
 [[package]]
@@ -254,14 +210,10 @@ wheels = [
 name = "gluetun-k8s"
 source = { virtual = "." }
 dependencies = [
-    { name = "charmarr-lib-core" },
-    { name = "charmarr-lib-vpn" },
     { name = "cosl" },
     { name = "httpx" },
-    { name = "lightkube" },
     { name = "ops", extra = ["tracing"] },
     { name = "pydantic" },
-    { name = "tenacity" },
 ]
 
 [package.optional-dependencies]
@@ -288,15 +240,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "charmarr-lib-core", specifier = ">=0.18.0" },
     { name = "charmarr-lib-testing", marker = "extra == 'integration'", specifier = ">=0.4.0" },
-    { name = "charmarr-lib-vpn", specifier = ">=0.6.4" },
     { name = "codespell", marker = "extra == 'dev'", specifier = ">=2.0" },
     { name = "cosl" },
     { name = "coverage", extras = ["toml"], marker = "extra == 'dev'", specifier = ">=7.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "jubilant", marker = "extra == 'integration'", specifier = ">=1.6" },
-    { name = "lightkube", specifier = ">=0.15" },
     { name = "lightkube", marker = "extra == 'integration'", specifier = ">=0.15" },
     { name = "ops", extras = ["testing"], marker = "extra == 'dev'", specifier = ">=2.17" },
     { name = "ops", extras = ["tracing"], specifier = ">=2.17" },
@@ -306,7 +255,6 @@ requires-dist = [
     { name = "pytest-bdd", marker = "extra == 'integration'", specifier = ">=7.0" },
     { name = "pytest-jubilant", marker = "extra == 'integration'", specifier = "<2" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8" },
-    { name = "tenacity", specifier = ">=8.0" },
 ]
 provides-extras = ["dev", "integration"]
 

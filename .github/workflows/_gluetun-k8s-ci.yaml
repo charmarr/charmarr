@@ -5,7 +5,7 @@ on:
 
 jobs:
   quality:
-    uses: charmarr/.github/.github/workflows/charm-ci.yaml@v2
+    uses: charmarr/.github/.github/workflows/charm-ci.yaml@v3
     with:
       charm-path: charms/gluetun-k8s
       use-parrot: true
@@ -13,10 +13,23 @@ jobs:
 
   integration:
     needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v2
+    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
     with:
       charm-path: charms/gluetun-k8s
       use-parrot: false
       substrate: k8s
       substrate-channel: "1.32-classic/stable"
+    secrets: inherit
+
+  # The same suites on the build with ArrNA's fast runtime. After the first run, not beside
+  # it: two tunnels with one WireGuard key take the server's endpoint from each other.
+  integration-opt:
+    needs: integration
+    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
+    with:
+      charm-path: charms/gluetun-k8s
+      use-parrot: false
+      substrate: k8s
+      substrate-channel: "1.32-classic/stable"
+      opt: true
     secrets: inherit
