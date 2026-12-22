@@ -16,8 +16,14 @@ SIDECAR = "vpn-route-sidecar"
 VOLUME = "pod-gateway-config"
 HASH = "charmarr.io/gateway-client-config-hash"
 
+# Ubuntu 26.04's AppArmor confines any /usr/bin/dig, also in containers, and forbids it to
+# signal itself: it crashes on exit, and pod-gateway's scripts stop. A copy elsewhere is not
+# confined.
+_UNCONFINED_DIG = "mkdir -p /tmp/bin && cp /usr/bin/dig /tmp/bin/dig && export PATH=/tmp/bin:$PATH"
 # A route left by an earlier attempt that failed halfway would make the next one fail too.
-_INIT_COMMAND = """\
+_INIT_COMMAND = (
+    f"{_UNCONFINED_DIG}\n"
+    + """\
 if ! ip route show default | grep -q .; then
     restored_default_gw=$(ip route show | awk '/ via / {print $3; exit}')
     if [ -n "$restored_default_gw" ]; then
@@ -28,10 +34,12 @@ if ! ip route show default | grep -q .; then
 fi
 exec /bin/client_init.sh
 """
+)
 # Before the routes change, so the pod is never open. If it fails, the pod does not start.
 _GUARDED_INIT_COMMAND = f"/bin/sh -eu {kill_switch.SCRIPT_PATH}\n{_INIT_COMMAND}"
 # The script ignores TERM, which holds every pod restart for the whole grace period.
 _SIDECAR_COMMAND = (
+    f"{_UNCONFINED_DIG}; "
     "/bin/client_sidecar.sh & child=$!; trap 'kill $child; exit 0' TERM; wait $child"
 )
 
