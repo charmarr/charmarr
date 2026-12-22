@@ -29,6 +29,7 @@ What that buys:
 - **Tests that catch real bugs.** Decisions are pure functions, so tests are quick and check what the charm leaves behind. A second run writing nothing proves the charm does not churn.
 - **Speed in one place.** The fast runtime and other speed work live in the framework, so every charm gets them unchanged.
 - **Readable charms.** `charm.py` reads like a description of the app.
+- **Not tied to Juju.** Juju lives in one adapter, `arrna/juju/`, and genes never see it. The same recipes could one day run, or be rendered, elsewhere.
 
 What it costs:
 
@@ -37,7 +38,7 @@ What it costs:
 - **Third-party charm libraries need wrapping** with `Offer`, such as the Prometheus and Grafana ones.
 - **The contract is a bet.** Once frozen, a mistake in it is expensive to change.
 
-For a family of similar charms that share most features, it pays off. For a one-off charm, plain ops is simpler.
+For a family of similar charms that share most features, it pays off. Also, its a fun, crazier way to write charms. For a one-off charm, plain ops is probably simpler.
 
 ## The idea in one picture
 
