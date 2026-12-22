@@ -77,9 +77,8 @@ def juju(juju: jubilant.Juju) -> jubilant.Juju:
 
 
 def _crashed(status: jubilant.Status) -> bool:
-    return any(
-        unit.workload_status.current == "error" for unit in status.get_units(GLUETUN).values()
-    )
+    units = {**status.get_units(GLUETUN), **status.get_units(PROBE)}
+    return any(unit.workload_status.current == "error" for unit in units.values())
 
 
 def _explain(juju: jubilant.Juju) -> None:
@@ -90,11 +89,17 @@ def _explain(juju: jubilant.Juju) -> None:
         ["get", "pods", "-A", "-o", "wide"],
         ["-n", "default", "get", "endpointslice", "-o", "yaml"],
         ["-n", model, "describe", "pod", f"{GLUETUN}-0"],
+        ["-n", model, "describe", "pod", POD],
         *(
-            ["-n", model, "logs", f"{GLUETUN}-0", "-c", container, *previous, "--tail=80"]
-            for container in ("gluetun", "charm", "gateway-sidecar")
+            ["-n", model, "logs", pod, "-c", container, *previous, "--tail=80"]
+            for pod, containers in (
+                (f"{GLUETUN}-0", ("gluetun", "charm", "gateway-sidecar")),
+                (POD, ("vpn-route-init", "vpn-route-sidecar", "charm")),
+            )
+            for container in containers
             for previous in ([], ["--previous"])
         ),
+        ["-n", model, "get", "configmap", f"{PROBE}-gateway-client-config", "-o", "yaml"],
     ]
     for args in commands:
         out = subprocess.run(["kubectl", *args], capture_output=True, text=True, timeout=60)
