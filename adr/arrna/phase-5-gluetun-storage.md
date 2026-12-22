@@ -66,6 +66,15 @@ Details:
 - A failed resize blocks with today's message.
 - Today the charm sleeps about 6 seconds in its hook until the Job finishes. Instead, use the containerless form of `Watch` from phase 3b to wake the charm when the Job ends. Do not add a sleep.
 
+### Storage progress
+
+Done in its own PR: the unit tests fake only the Kubernetes API, with what its controllers do (binding claims, running Jobs, removing finished Jobs after their TTL), and the clock. Green on today's charm. Intended behaviour changes, marked as expected failures until the port:
+
+1. The hook does not wait for the permission check. Today it waits up to 30 seconds, then blocks with "Permission check failed. Bad storage backend" and takes the claim back. Now it shows "Checking storage permissions" until the result is in.
+2. The check repeats every 5 minutes and keeps the last result while the new one runs, so broken and repaired permissions show without a config change, and without a flicker.
+3. A released volume is really freed. Today's charm applies the volume without `claimRef`, which server-side apply keeps, so it stays `Released` and is rewritten on every hook. Proven on ck8s: a merge patch with `claimRef: null` frees it. This matters after removing and redeploying with `cleanup-on-remove=false`.
+4. `charmarr_storage_permission_check_ok` shows a failed check. Today the metrics are written before the check runs, and the result is forgotten between hooks, so it always says passed.
+
 ## Tests on a plain cluster
 
 These need Kubernetes but no Juju. Run them by hand for now. Phase 7 adds them to the weekly run. Apply our handlers to a plain StatefulSet and check:
