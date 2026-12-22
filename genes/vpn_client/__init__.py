@@ -10,7 +10,7 @@ the cluster, so a broken tunnel cannot leak traffic. See `genes.vpn_client.kill_
 from arrna import Gene, Need
 from genes.vpn_client import observe
 from genes.vpn_client.decide import ENDPOINT, guarded_route, route
-from genes.vpn_client.facts import VpnGatewayData
+from genes.vpn_gateway.facts import VpnGatewayData
 
 
 def gene(*, kill_switch: bool = False) -> Gene:

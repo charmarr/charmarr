@@ -49,6 +49,30 @@ Done in its own PR: the unit tests fake only the Kubernetes API, gluetun's contr
 3. Clients get only the cluster CIDRs. Today `169.254.7.127/32` is added for Istio.
 4. A settled charm writes nothing to Kubernetes. Today every hook applies the gateway ConfigMap and patches the StatefulSet.
 
+Ported in the next PR, as two genes. `genes/vpn_gateway` is pod-gateway's side: the VXLAN end, DHCP and DNS for the clients, and what they receive. It owns the `vpn-gateway` interface models, so `vpn_client` imports them from there. It needs `GatewayNetwork` and `VpnState` from the VPN app, so another VPN app could use it. `genes/gluetun` is gluetun: config, the key, the privileged container, the service, the exporter, and the tunnel check. All four changes above pass.
+
+Decisions:
+
+- **The tunnel check.** Connected means gluetun's API says `running` **and** a request to `https://1.1.1.1/cdn-cgi/trace` from the charm gets an answer. The charm shares the pod's network, so that request leaves through the tunnel or not at all, and Cloudflare's answer gives the real public IP. Gluetun first, because traffic that is not tunnelled must not count, such as before gluetun runs. Proven on ck8s that gluetun's API alone is not enough: with a dead endpoint, `/v1/vpn/status` says `running`.
+- **The wake-up.** A `Watch` in gluetun's container runs `nc -z -w 2 1.1.1.1 443` every second. Gluetun's image has busybox `nc`.
+- **`cluster-cidrs` stays required.** It cannot be found reliably: Kubernetes 1.32 has no API for the service range, and Cilium leaves the nodes' pod ranges empty. The charm adds the API server's real address to gluetun's firewall itself, from the `kubernetes` EndpointSlice, as the kill switch does. Clients get only `cluster-cidrs`.
+- **`GluetunTunnelDown` uses the charm's check.** A new gauge, `charmarr_vpn_connected`, on the topology port. Gluetun's own metrics keep the cached public IP after a tunnel dies, so the old rule stayed silent.
+- The gateway's pod parts need `GatewayNetwork`, so a charm blocked on config leaves its pod alone, as today.
+- `speedtest` stays a plain `ops` action, using the same tunnel check.
+
+Wording changes, by the decision to use ArrNA's: "Waiting for container gluetun" instead of "Waiting for Pebble", and "Standby (non-leader)". In override mode, a configured key secret the charm cannot read now blocks, as everywhere else.
+
+Release notes: clients restart once on upgrade, because `169.254.7.127/32` leaves their routes. Gluetun restarts once too, because its firewall setting gains the API server.
+
+Cluster results on ck8s, with a locally packed charm, a dead endpoint (192.0.2.1) and the `vpn-probe` client:
+
+- Upgrade from `latest/edge` (rev 22): the gateway's pod parts and their hash are unchanged, the client gets its routes without the Istio address and waits for the VPN, and the tunnel watch runs. Status "VPN not connected".
+- Fresh deploy **without** the API server in `cluster-cidrs`: reaches "VPN not connected". Today's charm cannot install like this on Cilium.
+- Gluetun stopped by hand: the watch woke the charm within seconds, it started gluetun again, and the status stayed "VPN not connected".
+- A working tunnel is checked by the integration tests in CI, which have the key.
+
+Found, not changed: pod-gateway's `gateway-init` lets the **gateway pod's own** traffic out on port 443 and to 10.0.0.0/8 and 192.168.0.0/16 (its defaults `VPN_TRAFFIC_PORT` and `VPN_LOCAL_CIDRS`). While gluetun is down, the route falls back to `eth0`, so that traffic, such as the charm's, leaves without the tunnel. **Clients' traffic does not**: pod-gateway forwards only to `tun0`. Proven on ck8s: with gluetun stopped and `tun0` gone, the client got no answer. Already so with charmarr-lib's gateway. Fix it with the DNS leak: both are pod-gateway settings.
+
 ## Storage
 
 This charm has no container. It only manages Kubernetes objects.
@@ -131,9 +155,9 @@ What this changes:
 
 Not covered:
 
-- **DNS leaks.** Pods still ask the cluster DNS, which looks up outside names outside the VPN. pod-gateway expects clients to use the gateway's DNS on the tunnel. Neither charmarr-lib nor the gene does that today. Fix it with the gluetun port.
-- **Gluetun's own firewall has the same Cilium problem.** It allows only `cluster-cidrs`, so on Cilium gluetun's charm cannot reach the API server unless the operator adds its address, and its `install` hook times out. The client copies `cluster-cidrs` into its kill switch, so that address is then open on every port, not only the API's. Gluetun's port should find the API server itself, as the client gene does.
-- **A wrong pod CIDR in `cluster-cidrs` makes gluetun restart forever.** Its firewall then drops the kubelet's health checks, which on Cilium come from an address in the pod range. Found in CI: the runners give pods 10.100.0.0/16, ck8s gives 10.1.0.0/16. The test now finds the ranges from the cluster. Gluetun's port should find them itself too, so operators cannot get this wrong.
+- **DNS leaks.** Pods still ask the cluster DNS, which looks up outside names outside the VPN. pod-gateway expects clients to use the gateway's DNS on the tunnel. Neither charmarr-lib nor the gene does that today. Fix it in its own PR after the gluetun port.
+- **Gluetun's own firewall has the same Cilium problem.** It allows only `cluster-cidrs`, so on Cilium gluetun's charm cannot reach the API server unless the operator adds its address, and its `install` hook times out. The client copies `cluster-cidrs` into its kill switch, so that address is then open on every port, not only the API's. Fixed by the gluetun port: it finds the API server itself, as the client gene does.
+- **A wrong pod CIDR in `cluster-cidrs` makes gluetun restart forever.** Its firewall then drops the kubelet's health checks, which on Cilium come from an address in the pod range. Found in CI: the runners give pods 10.100.0.0/16, ck8s gives 10.1.0.0/16. The test now finds the ranges from the cluster. Not fixed by the gluetun port: the ranges cannot be found reliably on Kubernetes 1.32 with Cilium, so `cluster-cidrs` stays required.
 - **A Juju controller outside the cluster** is blocked, as it was before. The charm then stops working, so it fails closed.
 - **Calico is not tested on a cluster**, by decision. The rules sit in the pod and do not depend on the CNI. Only the API server address does, and that is the Cilium case ck8s covers.
 

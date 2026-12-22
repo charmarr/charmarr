@@ -30,6 +30,7 @@ CHARM = Path(__file__).resolve().parents[2]
 APP = "gluetun"
 MODEL = "media"
 CLUSTER_DNS = "10.152.183.10"
+API_SERVER = "192.168.0.132"
 KEY = "wg-private-key"
 
 NORDVPN = {"cluster-cidrs": "10.1.0.0/16,10.152.183.0/24", "vpn-provider": "nordvpn"}
@@ -66,11 +67,20 @@ class Charm:
         self.secret = testing.Secret({"private-key": KEY})
 
     def _workload(self) -> None:
-        """What Juju creates before the charm runs: the StatefulSet, its pod, and cluster DNS."""
+        """What is there before the charm runs: its StatefulSet and pod, the API server, cluster DNS."""
         self.kube.cluster.add_workload(APP, "charm", "gluetun", "gluetun-exporter")
         sts = self.kube.cluster.objects["StatefulSet", APP]
         sts["spec"] |= {"selector": {"matchLabels": {"app": APP}}, "serviceName": APP}
         self.kube.restart_pod(APP)
+        self.kube.cluster.objects["EndpointSlice", "kubernetes"] = {
+            "metadata": {
+                "name": "kubernetes",
+                "namespace": "default",
+                "labels": {"kubernetes.io/service-name": "kubernetes"},
+            },
+            "endpoints": [{"addresses": [API_SERVER]}],
+            "ports": [{"name": "https", "port": 6443}],
+        }
         self.kube.cluster.objects["Service", "coredns"] = {
             "metadata": {"name": "coredns", "namespace": "kube-system"},
             "spec": {"clusterIP": CLUSTER_DNS},
@@ -171,8 +181,10 @@ class Charm:
 
 
 def environment(state: testing.State) -> dict[str, str]:
+    """Gluetun's environment, without what ArrNA adds for itself."""
     plan = state.get_container("gluetun").plan
-    return dict(plan.services["gluetun"].environment) if "gluetun" in plan.services else {}
+    found = plan.services["gluetun"].environment if "gluetun" in plan.services else {}
+    return {key: value for key, value in found.items() if not key.startswith("__ARRNA")}
 
 
 def gateway(app: str = "qbittorrent") -> testing.Relation:

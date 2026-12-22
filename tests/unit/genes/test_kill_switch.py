@@ -10,7 +10,7 @@ from arrna import Peers, Report
 from arrna._peers import gather_peers
 from arrna.testing import App
 from genes import vpn_client
-from genes.vpn_client.facts import VpnGatewayData
+from genes.vpn_gateway.facts import VpnGatewayData
 
 GATEWAY = {
     "gateway_dns_name": "gluetun.vpn.svc.cluster.local",

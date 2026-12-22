@@ -9,7 +9,8 @@ alike, whatever the cluster's CNI. Only the gateway containers have NET_ADMIN to
 
 from ipaddress import ip_address
 
-from genes.vpn_client.facts import KillSwitchState, VpnGatewayData, split_cidrs
+from genes.vpn_client.facts import KillSwitchState
+from genes.vpn_gateway.facts import VpnGatewayData, split_cidrs
 
 SCRIPT = "killswitch.sh"
 SCRIPT_PATH = f"/config/{SCRIPT}"
