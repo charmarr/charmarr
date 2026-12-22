@@ -90,6 +90,7 @@ Cluster results on ck8s, with a locally packed charm:
 ### Changes to `arrna/`
 
 - `Kube.find(api_version, kind, namespace, labels)`: lists objects by label. The permission check finds its Jobs with it. Radarr's tests stay green.
+- A 403 from Kubernetes means "Deploy with --trust" only when RBAC refused, that is when the message names the user who cannot make the call, or gives no reason. Admission checks answer 403 too: a resize the storage class cannot do came back as "Not allowed to patch", found by the storage itest and reproduced on ck8s. Now the charm blocks with "PVC resize failed" and logs Kubernetes' reason.
 
 ## Tests on a plain cluster
 

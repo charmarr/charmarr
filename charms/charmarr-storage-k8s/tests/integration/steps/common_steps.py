@@ -273,7 +273,17 @@ def pv_not_exists(juju: jubilant.Juju, name: str):
 def scale_storage_charm(juju: jubilant.Juju, count: int):
     """Scale the storage charm to the specified number of units."""
     juju.cli("add-unit", "charmarr-storage", "-n", str(count - 1))
-    wait_for_active_idle(juju)
+
+    # Units other than the leader stand by with a waiting status, so not all are active.
+    def settled(status: jubilant.Status) -> bool:
+        units = status.apps["charmarr-storage"].units
+        return (
+            len(units) == count
+            and jubilant.all_agents_idle(status, "charmarr-storage")
+            and all(u.workload_status.current == "active" for u in units.values() if u.leader)
+        )
+
+    juju.wait(settled, timeout=600)
 
 
 @then("the leader unit should be active")

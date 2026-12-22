@@ -31,7 +31,7 @@ def _json(status: int, body: Any) -> httpx.Response:
 
 
 def _status(code: int, message: str) -> dict[str, Any]:
-    reasons = {404: "NotFound", 409: "AlreadyExists", 422: "Invalid"}
+    reasons = {403: "Forbidden", 404: "NotFound", 409: "AlreadyExists"}
     return {
         "kind": "Status",
         "apiVersion": "v1",
@@ -171,7 +171,13 @@ class KubeApi:
             if current is None:
                 return _json(404, _status(404, "not found"))
             if kind == "PersistentVolumeClaim" and self.refuse_resize:
-                return _json(422, _status(422, "the storage class does not allow expansion"))
+                # What Kubernetes answers when the storage class cannot grow claims.
+                message = (
+                    f'persistentvolumeclaims "{name}" is forbidden: only dynamically provisioned '
+                    "pvc can be resized and the storageclass that provisions the pvc must "
+                    "support resize"
+                )
+                return _json(403, _status(403, message))
             self.cluster.patch(api_version, kind, name, self._namespace, body)
             self._bind_freed(kind, self.cluster.objects[kind, name])
             return _json(200, self.cluster.objects[kind, name])
