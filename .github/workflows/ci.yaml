@@ -45,7 +45,8 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           changed=$(git diff --name-only "$base"...HEAD)
 
-          # A charm built on ArrNA also changes when the shared code it packs does.
+          # A charm built on ArrNA also changes when the shared code it packs does,
+          # and every charm when its own CI or publish workflow does.
           shared_changed() {
             local part
             for part in $(python3 tools/build.py --shared "$1"); do
@@ -60,59 +61,73 @@ jobs:
             echo "arrna=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/charmarr-multimeter-k8s/" | grep -qv "^charms/charmarr-multimeter-k8s/terraform/"; } || shared_changed charms/charmarr-multimeter-k8s; then
+          if { echo "$changed" | grep "^charms/charmarr-multimeter-k8s/" | grep -qv "^charms/charmarr-multimeter-k8s/terraform/"; } || shared_changed charms/charmarr-multimeter-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_multimeter-k8s-"; then
             echo "multimeter=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/charmarr-storage-k8s/" | grep -qv "^charms/charmarr-storage-k8s/terraform/"; } || shared_changed charms/charmarr-storage-k8s; then
+          if { echo "$changed" | grep "^charms/charmarr-storage-k8s/" | grep -qv "^charms/charmarr-storage-k8s/terraform/"; } || shared_changed charms/charmarr-storage-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_storage-k8s-"; then
             echo "storage=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/gluetun-k8s/" | grep -qv "^charms/gluetun-k8s/terraform/"; } || shared_changed charms/gluetun-k8s; then
+          if { echo "$changed" | grep "^charms/gluetun-k8s/" | grep -qv "^charms/gluetun-k8s/terraform/"; } || shared_changed charms/gluetun-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_gluetun-k8s-"; then
             echo "gluetun=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/qbittorrent-k8s/" | grep -qv "^charms/qbittorrent-k8s/terraform/"; } || shared_changed charms/qbittorrent-k8s; then
+          if { echo "$changed" | grep "^charms/qbittorrent-k8s/" | grep -qv "^charms/qbittorrent-k8s/terraform/"; } || shared_changed charms/qbittorrent-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_qbittorrent-k8s-"; then
             echo "qbittorrent=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/sabnzbd-k8s/" | grep -qv "^charms/sabnzbd-k8s/terraform/"; } || shared_changed charms/sabnzbd-k8s; then
+          if { echo "$changed" | grep "^charms/sabnzbd-k8s/" | grep -qv "^charms/sabnzbd-k8s/terraform/"; } || shared_changed charms/sabnzbd-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_sabnzbd-k8s-"; then
             echo "sabnzbd=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/flaresolverr-k8s/" | grep -qv "^charms/flaresolverr-k8s/terraform/"; } || shared_changed charms/flaresolverr-k8s; then
+          if { echo "$changed" | grep "^charms/flaresolverr-k8s/" | grep -qv "^charms/flaresolverr-k8s/terraform/"; } || shared_changed charms/flaresolverr-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_flaresolverr-k8s-"; then
             echo "flaresolverr=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/prowlarr-k8s/" | grep -qv "^charms/prowlarr-k8s/terraform/"; } || shared_changed charms/prowlarr-k8s; then
+          if { echo "$changed" | grep "^charms/prowlarr-k8s/" | grep -qv "^charms/prowlarr-k8s/terraform/"; } || shared_changed charms/prowlarr-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_prowlarr-k8s-"; then
             echo "prowlarr=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/radarr-k8s/" | grep -qv "^charms/radarr-k8s/terraform/"; } || shared_changed charms/radarr-k8s; then
+          if { echo "$changed" | grep "^charms/radarr-k8s/" | grep -qv "^charms/radarr-k8s/terraform/"; } || shared_changed charms/radarr-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_radarr-k8s-"; then
             echo "radarr=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/sonarr-k8s/" | grep -qv "^charms/sonarr-k8s/terraform/"; } || shared_changed charms/sonarr-k8s; then
+          if { echo "$changed" | grep "^charms/sonarr-k8s/" | grep -qv "^charms/sonarr-k8s/terraform/"; } || shared_changed charms/sonarr-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_sonarr-k8s-"; then
             echo "sonarr=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/plex-k8s/" | grep -qv "^charms/plex-k8s/terraform/"; } || shared_changed charms/plex-k8s; then
+          if { echo "$changed" | grep "^charms/plex-k8s/" | grep -qv "^charms/plex-k8s/terraform/"; } || shared_changed charms/plex-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_plex-k8s-"; then
             echo "plex=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/jellyfin-k8s/" | grep -qv "^charms/jellyfin-k8s/terraform/"; } || shared_changed charms/jellyfin-k8s; then
+          if { echo "$changed" | grep "^charms/jellyfin-k8s/" | grep -qv "^charms/jellyfin-k8s/terraform/"; } || shared_changed charms/jellyfin-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_jellyfin-k8s-"; then
             echo "jellyfin=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/overseerr-k8s/" | grep -qv "^charms/overseerr-k8s/terraform/"; } || shared_changed charms/overseerr-k8s; then
+          if { echo "$changed" | grep "^charms/overseerr-k8s/" | grep -qv "^charms/overseerr-k8s/terraform/"; } || shared_changed charms/overseerr-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_overseerr-k8s-"; then
             echo "overseerr=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/seerr-k8s/" | grep -qv "^charms/seerr-k8s/terraform/"; } || shared_changed charms/seerr-k8s; then
+          if { echo "$changed" | grep "^charms/seerr-k8s/" | grep -qv "^charms/seerr-k8s/terraform/"; } || shared_changed charms/seerr-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_seerr-k8s-"; then
             echo "seerr=true" >> "$GITHUB_OUTPUT"
           fi
 
-          if { echo "$changed" | grep "^charms/charmarr-crowsnest-k8s/" | grep -qv "^charms/charmarr-crowsnest-k8s/terraform/"; } || shared_changed charms/charmarr-crowsnest-k8s; then
+          if { echo "$changed" | grep "^charms/charmarr-crowsnest-k8s/" | grep -qv "^charms/charmarr-crowsnest-k8s/terraform/"; } || shared_changed charms/charmarr-crowsnest-k8s \
+            || echo "$changed" | grep -q "^\.github/workflows/_crowsnest-k8s-"; then
             echo "crowsnest=true" >> "$GITHUB_OUTPUT"
           fi
 
