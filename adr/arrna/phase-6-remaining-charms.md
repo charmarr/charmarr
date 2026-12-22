@@ -28,14 +28,13 @@
 2. Rewrite its unit tests to fake only HTTP, Kubernetes and Pebble. Green on the old code. Commit.
 3. Write the recipe, and new genes only where needed. Move code from `charmarr-lib` into the gene.
 4. Remove Istio: `service-mesh`, `require-cmr-mesh`, `provide-cmr-mesh`, `istio-ingress-route`, and the options `ingress-path` and `ingress-port`. Update the charm's Terraform module.
-5. Add the real-image job if the charm has an app container.
-6. Delete the old code.
+5. Delete the old code.
 
 **A port is done when:**
 
 - [ ] the tests from step 2 pass on the new code
 - [ ] a second run writes nothing
-- [ ] the manifest check and the real-image job are green
+- [ ] the manifest check is green
 - [ ] the charm no longer imports `charmarr_lib`
 - [ ] a locally packed charm deploys, and upgrades from `latest/edge`, on ck8s
 
@@ -95,3 +94,4 @@ The smallest charm: service, ports and one published URL.
 
 - [ ] All nine are merged into `epic/arrna-framework`.
 - [ ] The full stack deploys on ck8s from locally packed charms and goes active.
+- [ ] The real-image job is green. Once every charm is ported, a PR job starts each app's image from its `charmcraft.yaml` in a container runtime, without Juju or Kubernetes, and runs the charm's real handlers against it: for Radarr, write `config.xml`, start, add a client, remove it, rotate the key and run Recyclarr. A second run must write nothing, which the fakes cannot show: Radarr masks stored secrets, and the fakes did not. It runs when the handlers or an image version change.

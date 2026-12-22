@@ -102,7 +102,7 @@ Checked on ck8s with locally packed charms, on 2026-12-22:
 
 ## Step 4: tests with the real image
 
-Add a PR job that starts the Radarr image from `charmcraft.yaml` in a container runtime, without Juju or Kubernetes, and runs the real handlers: write `config.xml`, start, add a client, remove it, rotate the key, run Recyclarr. It runs when the handlers or the image version change. Fakes cannot catch an app changing its API.
+Moved to the end of phase 6, decided on 2026-12-22. Once every charm is on ArrNA, one job tests all the app images together, instead of a job per charm now. Until then, the integration suites and checks on ck8s cover the real images.
 
 ## Step 5: CI
 
@@ -117,7 +117,7 @@ If the PR changes files under `terraform/`, also add the epic to the branches in
 
 - [x] Step 1's tests pass on the new charm.
 - [x] A second run writes nothing, asserted with the fakes.
-- [ ] The real-image job is green.
+- Moved to phase 6: the real-image job.
 - [ ] On ck8s with a locally packed charm: fresh deploy with storage, VPN and a download client goes active, and an upgrade from `latest/edge` keeps the API key and settings.
 - [x] Hook times are compared with the phase 1 table. Today 1400 ms, and 281 ms with only the runtime. Target when nothing changed: under 200 ms. Measured: 530 ms plain, 136 ms opt, 243 ms opt with three download clients.
 - [x] The old Radarr code is deleted, and `charm.py` is a recipe.
