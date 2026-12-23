@@ -16,22 +16,20 @@ from tests.integration.helpers import (
     GLUETUN,
     PROBE,
     PROBE_IMAGE,
-    SERVER,
     cluster_cidrs,
     in_server,
     kube,
-    kubectl,
     packed,
     probe,
     resources,
     settle,
+    start_server,
 )
 
 
 @pytest.fixture(scope="module")
 def juju(juju: jubilant.Juju) -> jubilant.Juju:
-    kubectl(juju, "apply", "-f", str(SERVER))
-    kubectl(juju, "wait", "--for=condition=ready", "pod/wg-server", "--timeout=300s")
+    start_server(juju)
     key = juju.add_secret("vpn-key", {"private-key": in_server(juju, "cat /keys/client")})
     juju.deploy(
         str(packed(CHARM_DIR)),
