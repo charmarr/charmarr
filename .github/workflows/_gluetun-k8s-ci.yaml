@@ -20,15 +20,12 @@ jobs:
       substrate: k8s
       substrate-channel: "1.32-classic/stable"
       test-charms: '["tests/charms/vpn-probe"]'
-      # Every suite connects with the one WireGuard key, and two tunnels with one key take the
-      # server's endpoint from each other: side by side, each VPN drops every few seconds.
-      max-parallel: 1
     secrets: inherit
 
-  # The same suites on the build with ArrNA's fast runtime. After the first run, not beside
-  # it: two tunnels with one WireGuard key take the server's endpoint from each other.
+  # The same suite on the build with ArrNA's fast runtime. The VPN server is the test's own,
+  # so both run side by side.
   integration-opt:
-    needs: integration
+    needs: quality
     uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
     with:
       charm-path: charms/gluetun-k8s
@@ -37,5 +34,4 @@ jobs:
       substrate-channel: "1.32-classic/stable"
       opt: true
       test-charms: '["tests/charms/vpn-probe"]'
-      max-parallel: 1
     secrets: inherit

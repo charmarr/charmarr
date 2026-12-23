@@ -1,0 +1,29 @@
+# A WireGuard server inside the test cluster, for gluetun's custom provider: a real tunnel
+# that no outside VPN, shared key or secret can break. Addresses outside 10.0.0.0/8 and
+# 192.168.0.0/16, which pod-gateway keeps off the tunnel.
+apiVersion: v1
+kind: Pod
+metadata: {name: wg-server, labels: {app: wg-server}}
+spec:
+  containers:
+  - name: wg
+    image: ghcr.io/linuxserver/wireguard:1.0.20250521
+    securityContext: {privileged: true}
+    command: ["sh", "-euc"]
+    args:
+    - |
+      umask 077
+      [ -f /keys/server ] || { mkdir -p /keys; wg genkey > /keys/server; wg genkey > /keys/client; }
+      ip link del wg0 2>/dev/null || true
+      ip link add wg0 type wireguard
+      wg set wg0 listen-port 51820 private-key /keys/server peer "$(wg pubkey < /keys/client)" allowed-ips 100.64.0.2/32
+      ip addr add 100.64.0.1/24 dev wg0
+      ip link set wg0 up
+      sysctl -qw net.ipv4.ip_forward=1
+      iptables -t nat -C POSTROUTING -s 100.64.0.0/24 -o eth0 -j MASQUERADE 2>/dev/null ||
+        iptables -t nat -A POSTROUTING -s 100.64.0.0/24 -o eth0 -j MASQUERADE
+      touch /ready
+      exec sleep infinity
+    readinessProbe:
+      exec: {command: ["test", "-f", "/ready"]}
+      periodSeconds: 1

@@ -1,0 +1,123 @@
+# Copyright 2025 The Charmarr Project
+# See LICENSE file for licensing details.
+
+"""Commands into the cluster for gluetun's tests, and how to build what they deploy."""
+
+import functools
+import json
+import os
+import subprocess
+import sys
+from ipaddress import ip_network
+from pathlib import Path
+
+import jubilant
+import yaml
+
+CHARM_DIR = Path(__file__).resolve().parents[2]
+ROOT = CHARM_DIR.parents[1]
+SERVER = Path(__file__).with_name("wg-server.yaml")
+GLUETUN = "gluetun"
+PROBE = "probe"
+PROBE_IMAGE = "ghcr.io/angelnu/pod-gateway:v1.13.0"
+TUNNEL_END = "100.64.0.1"
+INTERNET = "nc -z -w5 1.1.1.1 443"
+
+
+def settle(juju: jubilant.Juju, restarting: bool = False) -> None:
+    """Both apps active and quiet."""
+    juju.wait(
+        lambda s: jubilant.all_active(s) and jubilant.all_agents_idle(s),
+        error=None if restarting else jubilant.any_error,
+        timeout=900,
+        delay=3,
+        successes=3,
+    )
+
+
+def status(s: jubilant.Status, app: str) -> str:
+    return s.apps[app].app_status.message
+
+
+def kubectl(juju: jubilant.Juju, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["kubectl", "-n", juju.model or "", *args], capture_output=True, text=True, timeout=330
+    )
+
+
+def kube(juju: jubilant.Juju, *args: str) -> dict:
+    return json.loads(kubectl(juju, *args, "-o", "json").stdout)
+
+
+def in_server(juju: jubilant.Juju, command: str) -> str:
+    done = kubectl(juju, "exec", "wg-server", "--", "sh", "-c", command)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def in_probe(juju: jubilant.Juju, command: str, container: str = PROBE) -> bool:
+    """Whether a command succeeds in the probe. kubectl reaches containers Juju does not know."""
+    done = kubectl(juju, "exec", f"{PROBE}-0", "-c", container, "--", "sh", "-c", command)
+    return done.returncode == 0
+
+
+def client_settings(juju: jubilant.Juju) -> dict[str, str]:
+    configmap = kube(juju, "get", "configmap", f"{PROBE}-gateway-client-config")
+    lines = configmap["data"]["settings.sh"].splitlines()
+    return {k: v.strip('"') for k, v in (line.split("=", 1) for line in lines if "=" in line)}
+
+
+def cluster_cidrs() -> str:
+    """The pod and service networks this cluster uses, and the API server's address.
+
+    Clusters differ: ck8s gives pods 10.1.0.0/16, the CI runners 10.100.0.0/16. Without the
+    API server, a client on Cilium sends it into the tunnel and loses Kubernetes.
+    """
+    nodes = kube_all("get", "nodes")["items"]
+    node_ips = {a["address"] for n in nodes for a in n["status"].get("addresses", [])}
+    pods = kube_all("get", "pods", "-A")["items"]
+    pod_ips = {p["status"]["podIP"] for p in pods if p["status"].get("podIP")} - node_ips
+    service = kube_all("-n", "default", "get", "service", "kubernetes")["spec"]["clusterIP"]
+    slice_ = kube_all(
+        "-n", "default", "get", "endpointslice", "-l", "kubernetes.io/service-name=kubernetes"
+    )["items"][0]
+    networks = {str(ip_network(f"{ip}/16", strict=False)) for ip in pod_ips}
+    networks.add(str(ip_network(f"{service}/24", strict=False)))
+    networks.add(f"{slice_['endpoints'][0]['addresses'][0]}/32")
+    return ",".join(sorted(networks))
+
+
+def kube_all(*args: str) -> dict:
+    out = subprocess.run(
+        ["kubectl", *args, "-o", "json"], check=True, capture_output=True, text=True, timeout=60
+    )
+    return json.loads(out.stdout)
+
+
+def packed(charm: Path) -> Path:
+    """The charm CI built, or packed here with the shared code it imports."""
+    if built := os.environ.get("CHARM_PATH"):
+        return Path(built)
+    return build(charm)
+
+
+def probe() -> Path:
+    if built := os.environ.get("TEST_CHARMS_DIR"):
+        return next(Path(built).glob("arrna-vpn-probe_*.charm"))
+    return build(ROOT / "tests/charms/vpn-probe")
+
+
+@functools.cache
+def build(charm: Path) -> Path:
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "tools/build.py"), str(charm)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return Path(done.stdout.split()[-1])
+
+
+def resources(charm: Path) -> dict[str, str]:
+    meta = yaml.safe_load((charm / "charmcraft.yaml").read_text())
+    return {name: r["upstream-source"] for name, r in meta["resources"].items()}

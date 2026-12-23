@@ -21,11 +21,9 @@ dev = [
     "ops[testing]>=2.17",
 ]
 integration = [
-    "charmarr-lib-testing>=0.4.0",
     "pytest-jubilant<2",
-    "pytest-bdd>=7.0",
     "jubilant>=1.6",
-    "lightkube>=0.15",
+    "pyyaml>=6",
 ]
 
 [tool.uv]
