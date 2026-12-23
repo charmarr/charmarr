@@ -25,13 +25,18 @@ INTERNET = "nc -z -w5 1.1.1.1 443"
 CLUSTER_NAME = "kubernetes.default.svc.cluster.local"
 
 
+# Ubuntu 26.04's AppArmor confines /usr/bin/nslookup in containers too, and it crashes on exit.
+# A copy elsewhere is not confined.
+NSLOOKUP = "cp -f /usr/bin/nslookup /tmp/nslookup && /tmp/nslookup"
+
+
 def resolves(name: str) -> str:
-    return f"nslookup {name} | grep -q '^Name:'"
+    return f"{NSLOOKUP} {name} | grep -q '^Name:'"
 
 
 def answered(name: str) -> str:
-    """Busybox's nslookup succeeds on any answer, also on "no such name". Only silence fails."""
-    return f"nslookup -timeout=3 -retry=1 {name}"
+    """Succeeds on any answer, also on "no such name". Only silence fails."""
+    return f"{NSLOOKUP} -timeout=3 -retry=1 {name}"
 
 
 def settle(juju: jubilant.Juju, restarting: bool = False) -> None:
