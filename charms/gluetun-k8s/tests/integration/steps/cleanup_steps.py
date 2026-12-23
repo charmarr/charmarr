@@ -6,11 +6,14 @@
 import jubilant
 from pytest_bdd import then, when
 
-from charmarr_lib.testing import get_container_info, wait_for_active_idle
+from charmarr_lib.testing import wait_for_active_idle
 from tests.integration.helpers import (
-    check_connectivity,
+    PROBE,
+    PROBE_CONFIGMAP,
+    can_reach_internet,
     configmap_exists,
-    get_network_policy_info,
+    get_pod_containers,
+    has_kill_switch,
 )
 
 GATEWAY_INIT = "vpn-route-init"
@@ -19,74 +22,45 @@ GATEWAY_SIDECAR = "vpn-route-sidecar"
 
 @when("the vpn-gateway relation is removed")
 def remove_vpn_gateway_relation(juju: jubilant.Juju) -> None:
-    """Remove the vpn-gateway relation."""
-    status = juju.status()
-    app = status.apps.get("charmarr-multimeter")
+    app = juju.status().apps.get(PROBE)
     if app and "vpn-gateway" in app.relations:
-        juju.cli("remove-relation", "charmarr-multimeter:vpn-gateway", "gluetun:vpn-gateway")
+        juju.remove_relation(f"{PROBE}:vpn-gateway", "gluetun:vpn-gateway")
         wait_for_active_idle(juju)
 
 
-@then("a NetworkPolicy for multimeter should exist")
-def networkpolicy_exists(juju: jubilant.Juju) -> None:
-    """Verify NetworkPolicy exists for multimeter."""
-    namespace = juju.model
-    info = get_network_policy_info(juju, namespace, "charmarr-multimeter-vpn-killswitch")
-    assert info.exists, "Kill switch NetworkPolicy not found"
+@then("the probe should have a kill switch")
+def kill_switch_present(juju: jubilant.Juju) -> None:
+    assert has_kill_switch(juju), "The kill switch's firewall chain is not in the probe's pod"
 
 
-@then("the NetworkPolicy should allow traffic only to gateway and cluster CIDRs")
-def networkpolicy_allows_cluster_cidrs(juju: jubilant.Juju, cluster_cidrs: str) -> None:
-    """Verify NetworkPolicy egress rules contain expected CIDRs."""
-    namespace = juju.model
-    info = get_network_policy_info(juju, namespace, "charmarr-multimeter-vpn-killswitch")
-    assert info.exists, "Kill switch NetworkPolicy not found"
-
-    expected_cidrs = [c.strip() for c in cluster_cidrs.split(",")]
-    for cidr in expected_cidrs:
-        assert cidr in info.egress_cidrs, (
-            f"Expected CIDR {cidr} not in NetworkPolicy: {info.egress_cidrs}"
-        )
+@then("the probe should not be able to reach external IPs")
+def probe_cannot_reach_external(juju: jubilant.Juju) -> None:
+    assert not can_reach_internet(juju), "The probe reached the internet with the VPN down"
 
 
-@then("the multimeter should not be able to reach external IPs")
-def multimeter_cannot_reach_external(juju: jubilant.Juju) -> None:
-    """Verify multimeter cannot reach external IPs (kill switch active)."""
-    reachable = check_connectivity(juju, "ifconfig.me", timeout=10)
-    assert not reachable, "Multimeter can still reach external IPs - kill switch not working"
+@then("the probe should be able to reach external IPs")
+def probe_can_reach_external(juju: jubilant.Juju) -> None:
+    assert can_reach_internet(juju), "The probe cannot reach the internet without a gateway"
 
 
-@then("no NetworkPolicy for multimeter should exist")
-def no_networkpolicy(juju: jubilant.Juju) -> None:
-    """Verify NetworkPolicy does not exist for multimeter."""
-    namespace = juju.model
-    info = get_network_policy_info(juju, namespace, "charmarr-multimeter-vpn-killswitch")
-    assert not info.exists, "Kill switch NetworkPolicy still exists after relation removal"
-
-
-@then("the multimeter should not have gateway-init container")
+@then("the probe should not have gateway-init container")
 def no_gateway_init(juju: jubilant.Juju) -> None:
-    """Verify multimeter StatefulSet has no gateway-init container."""
-    namespace = juju.model
-    info = get_container_info(juju, namespace, "charmarr-multimeter")
+    info = get_pod_containers(juju, PROBE)
     assert GATEWAY_INIT not in info.init_containers, (
         f"gateway-init still present: {info.init_containers}"
     )
 
 
-@then("the multimeter should not have gateway-sidecar container")
+@then("the probe should not have gateway-sidecar container")
 def no_gateway_sidecar(juju: jubilant.Juju) -> None:
-    """Verify multimeter StatefulSet has no gateway-sidecar container."""
-    namespace = juju.model
-    info = get_container_info(juju, namespace, "charmarr-multimeter")
+    info = get_pod_containers(juju, PROBE)
     assert GATEWAY_SIDECAR not in info.containers, (
         f"gateway-sidecar still present: {info.containers}"
     )
 
 
-@then("no gateway-client ConfigMap for multimeter should exist")
+@then("no gateway-client ConfigMap for the probe should exist")
 def no_gateway_configmap(juju: jubilant.Juju) -> None:
-    """Verify gateway-client ConfigMap does not exist for multimeter."""
-    namespace = juju.model
-    exists = configmap_exists(juju, namespace, "charmarr-multimeter-gateway-client-config")
-    assert not exists, "Gateway client ConfigMap still exists after relation removal"
+    assert not configmap_exists(juju, PROBE_CONFIGMAP), (
+        "Gateway client ConfigMap still exists after relation removal"
+    )

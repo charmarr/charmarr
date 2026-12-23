@@ -6,7 +6,7 @@
 import jubilant
 from pytest_bdd import given, parsers, then, when
 
-from tests.integration.helpers import get_gateway_client_config
+from tests.integration.helpers import get_gateway_client_settings
 
 DEFAULT_VXLAN_ID = "42"
 
@@ -46,17 +46,17 @@ def update_cluster_cidrs(juju: jubilant.Juju, cluster_cidrs: str) -> None:
     _wait_for_config_settle(juju)
 
 
-@then(parsers.parse("the multimeter client containers should use VXLAN ID {vxlan_id:d}"))
-def multimeter_uses_vxlan_id(juju: jubilant.Juju, vxlan_id: int) -> None:
-    """Verify multimeter's gateway client config has correct VXLAN_ID."""
-    config = get_gateway_client_config(juju)
-    value = config.get("vxlan-id", "")
+@then(parsers.parse("the probe client containers should use VXLAN ID {vxlan_id:d}"))
+def probe_uses_vxlan_id(juju: jubilant.Juju, vxlan_id: int) -> None:
+    """Verify the probe's gateway client config has the gateway's VXLAN_ID."""
+    config = get_gateway_client_settings(juju)
+    value = config.get("VXLAN_ID", "")
     assert value == str(vxlan_id), f"Expected vxlan-id={vxlan_id}, got {value}"
 
 
-@then("the multimeter client containers should use the new cluster CIDRs")
-def multimeter_uses_new_cidrs(juju: jubilant.Juju) -> None:
-    """Verify multimeter's gateway client config has updated NOT_ROUTED_TO_GATEWAY_CIDRS."""
-    config = get_gateway_client_config(juju)
-    value = config.get("not-routed-to-gateway-cidrs", "")
+@then("the probe client containers should use the new cluster CIDRs")
+def probe_uses_new_cidrs(juju: jubilant.Juju) -> None:
+    """Verify the probe's gateway client config has updated NOT_ROUTED_TO_GATEWAY_CIDRS."""
+    config = get_gateway_client_settings(juju)
+    value = config.get("NOT_ROUTED_TO_GATEWAY_CIDRS", "")
     assert "192.168.100.0/24" in value, f"New CIDR not found in: {value}"
