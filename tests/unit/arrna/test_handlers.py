@@ -98,6 +98,7 @@ def test_pod_parts_leave_everything_else_alone() -> None:
     assert template(app)["spec"] == {
         "containers": [{"name": "c", "volumeMounts": [{"mountPath": "/data", "name": "v"}]}],
         "volumes": [],
+        "dnsPolicy": "ClusterFirst",
     }
 
 

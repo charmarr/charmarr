@@ -42,6 +42,10 @@ def test_gateway_routes_the_pod(radarr: Radarr) -> None:
     init = pod(radarr)["spec"]["initContainers"][0]
     assert all("cp /usr/bin/dig /tmp/bin/dig" in c["command"][2] for c in (init, sidecar))
     assert "charmarr.io/gateway-client-config-hash" in pod(radarr)["metadata"]["annotations"]
+    # The gateway answers DNS across the tunnel, so outside names never leave outside the VPN.
+    assert pod(radarr)["spec"]["dnsPolicy"] == "None"
+    assert pod(radarr)["spec"]["dnsConfig"]["nameservers"] == ["172.16.0.1"]
+    assert pod(radarr)["spec"]["dnsConfig"]["searches"][0] == "media.svc.cluster.local"
     assert radarr.fakes.relations.published["vpn-gateway"] == {"instance_name": "radarr"}
     assert report.waiting == ()
 
@@ -70,6 +74,8 @@ def test_gateway_gone_removes_the_routes(radarr: Radarr) -> None:
     assert names(pod(radarr)["spec"].get("initContainers")) == []
     assert "vpn-route-sidecar" not in names(pod(radarr)["spec"]["containers"])
     assert ("ConfigMap", "radarr-gateway-client-config") not in radarr.fakes.kube.objects
+    assert pod(radarr)["spec"]["dnsPolicy"] == "ClusterFirst"
+    assert "dnsConfig" not in pod(radarr)["spec"]
 
 
 def test_unreadable_gateway_data_leaves_the_routes(radarr: Radarr) -> None:
