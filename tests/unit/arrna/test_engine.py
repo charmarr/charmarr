@@ -627,6 +627,23 @@ def test_evaluate_mentions_containers_and_outdated_pods() -> None:
     assert report.waiting == ("Waiting for container c", "Waiting for the pod to restart")
 
 
+def test_the_pod_restarts_after_the_objects_it_reads() -> None:
+    config = KubeObject(
+        manifest={"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}}
+    )
+    part = PodPart(kind="annotation", name="hash-of-c", value="1")
+    app = App("a", [Gene(name="g1", decide=wants(part)), Gene(name="g2", decide=wants(config))])
+    kube = app.fakes.kube
+    order: list[str] = []
+    apply, patch = kube.apply, kube.patch
+    kube.apply = lambda manifest: order.append(manifest["kind"]) or apply(manifest)  # type: ignore[method-assign]
+    kube.patch = lambda *args: order.append(args[1]) or patch(*args)  # type: ignore[method-assign]
+
+    app.run()
+
+    assert order == ["ConfigMap", "StatefulSet"]
+
+
 def test_teardown_applies_only_teardown_functions() -> None:
     claim = KubeObject(
         manifest={"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}}

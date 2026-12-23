@@ -331,6 +331,8 @@ class _Run:
     def _apply_phase(self, phase: Phase, items: list[_Item], outcome: _Outcome) -> bool:
         """Return True if anything in this phase failed."""
         mine = [item for item in items if item.effect.phase is phase]
+        # Last, as the pod may restart at once and read the rest, such as a ConfigMap it mounts.
+        mine.sort(key=lambda item: item.effect.shapes_pod)
         failures = len(self._failures)
         done: set[type[Effect]] = set()
         for item in mine:
