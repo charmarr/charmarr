@@ -4,6 +4,7 @@
 """Runs the toy charm in ops.testing. Only HTTP, Kubernetes and processes are fakes."""
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,8 @@ class Toy:
         self.kube = FakeKube()
         self.kube.add_workload("toy", "web")
         self.process = FakeProcess()
+        self.slept: list[float] = []
+        monkeypatch.setattr(time, "sleep", self.slept.append)
         monkeypatch.setattr(real, "RealHttp", lambda: self.http)
         monkeypatch.setattr(real, "RealKube", lambda: self.kube)
         monkeypatch.setattr(real, "LocalProcess", lambda folder, unit: self.process)

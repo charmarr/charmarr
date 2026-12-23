@@ -14,6 +14,7 @@ import arrna.juju.secrets as secrets
 from _toy import RECIPE
 from arrna import Active, Desired, Fact, Gene, Offer, Report
 from arrna.juju import charm_class
+from arrna.juju._charm import RESTART_WAIT
 from toy_harness import MANIFEST, Toy, published
 
 
@@ -37,9 +38,11 @@ def test_first_hook_patches_the_pod_and_the_next_one_goes_active(toy: Toy) -> No
     state = toy.run(toy.context.on.config_changed(), toy.state())
     assert state.unit_status == testing.WaitingStatus("Waiting for the pod to restart")
     assert len(toy.kube.patches) == 1
+    assert toy.slept == [RESTART_WAIT], "the hook must wait for the restart to kill it"
 
     toy.kube.restart_pod("toy")
     state = toy.run(toy.context.on.update_status(), state)
+    assert toy.slept == [RESTART_WAIT], "a current pod must not wait"
 
     assert state.unit_status == testing.ActiveStatus("Serving hello")
     assert state.opened_ports == {testing.TCPPort(8080)}
