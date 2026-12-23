@@ -47,6 +47,8 @@ def juju(juju: jubilant.Juju) -> jubilant.Juju:
     )
     juju.cli("grant-secret", "vpn-key", GLUETUN)
     juju.deploy(str(probe()), app=PROBE, trust=True, resources={"probe-image": PROBE_IMAGE})
+    # Gluetun's pod restarts once for its gateway. A client started meanwhile finds no gateway.
+    settle(juju)
     juju.integrate(f"{PROBE}:vpn-gateway", f"{GLUETUN}:vpn-gateway")
     settle(juju)
     return juju
