@@ -25,14 +25,18 @@ INTERNET = "nc -z -w5 1.1.1.1 443"
 
 
 def settle(juju: jubilant.Juju, restarting: bool = False) -> None:
-    """Both apps active and quiet."""
-    juju.wait(
-        lambda s: jubilant.all_active(s) and jubilant.all_agents_idle(s),
-        error=None if restarting else jubilant.any_error,
-        timeout=900,
-        delay=3,
-        successes=3,
-    )
+    """Both apps active and quiet. On failure, what the agents logged, as CI keeps nothing else."""
+    try:
+        juju.wait(
+            lambda s: jubilant.all_active(s) and jubilant.all_agents_idle(s),
+            error=None if restarting else jubilant.any_error,
+            timeout=900,
+            delay=3,
+            successes=3,
+        )
+    except jubilant.WaitError:
+        print(juju.cli("debug-log", "--replay", "--no-tail", "--level", "WARNING"), flush=True)
+        raise
 
 
 def status(s: jubilant.Status, app: str) -> str:
