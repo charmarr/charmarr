@@ -73,8 +73,9 @@ Cluster results on ck8s, with a locally packed charm, a dead endpoint (192.0.2.1
 
 Integration tests in CI:
 
-- **Multimeter is dropped** from gluetun's tests: the released one cannot start behind a gateway on Ubuntu 26.04 (the `dig` crash below). The suites use `tests/charms/vpn-probe` instead and read the client's state with `kubectl`. The shared workflow packs it beside gluetun (its `test-charms` input). The kill switch scenarios check the firewall in the pod, not a NetworkPolicy, which the gene removes.
-- **The suites run one at a time** (the workflow's `max-parallel`). Side by side, four tunnels with one WireGuard key took the server's endpoint from each other, and each VPN dropped every 15 to 20 seconds. Run alone in CI, the status stayed "VPN connected" with one address.
+- **A real tunnel, ours.** Each test module deploys gluetun with the `custom` provider against a WireGuard server in the same model (`tests/integration/wg-server.yaml`). No ProtonVPN, key or secret, so modules run side by side and fork PRs can run them. Before, four suites shared one key, took the server's endpoint from each other, and each VPN dropped every 15 to 20 seconds; Proton is left to the weekly full-stack run. The tunnel uses 100.64.0.0/24: pod-gateway keeps 10.0.0.0/8 and 192.168.0.0/16 off the tunnel.
+- **The client is `tests/charms/vpn-probe`**, packed beside gluetun by the shared workflow's `test-charms` input. The released multimeter cannot start behind a gateway on Ubuntu 26.04 (the `dig` crash below). Its state is read with `kubectl`.
+- Four modules, one deployment each, about 1 to 1.5 minutes of tests after setup: the VPN connects and the client goes through it; the firewall is in the client and a VPN dropped at the server is reported and leaks nothing; a VXLAN ID and CIDR change reaches the client; without the relation the client is put back.
 
 Found, not changed: pod-gateway's `gateway-init` lets the **gateway pod's own** traffic out on port 443 and to 10.0.0.0/8 and 192.168.0.0/16 (its defaults `VPN_TRAFFIC_PORT` and `VPN_LOCAL_CIDRS`). While gluetun is down, the route falls back to `eth0`, so that traffic, such as the charm's, leaves without the tunnel. **Clients' traffic does not**: pod-gateway forwards only to `tun0`. Proven on ck8s: with gluetun stopped and `tun0` gone, the client got no answer. Already so with charmarr-lib's gateway. Fix it with the DNS leak: both are pod-gateway settings.
 
@@ -129,6 +130,7 @@ Cluster results on ck8s, with a locally packed charm:
 
 - `Kube.find(api_version, kind, namespace, labels)`: lists objects by label. The permission check finds its Jobs with it. Radarr's tests stay green.
 - A 403 from Kubernetes means "Deploy with --trust" only when RBAC refused, that is when the message names the user who cannot make the call, or gives no reason. Admission checks answer 403 too: a resize the storage class cannot do came back as "Not allowed to patch", found by the storage itest and reproduced on ck8s. Now the charm blocks with "PVC resize failed" and logs Kubernetes' reason.
+- Within the Kubernetes phase, the pod patch now comes after every other object. A pod restarts at once and may read them: gluetun's gateway restarted with a new VXLAN ID in its hash but read the old ConfigMap, and its clients could then not reach it. Found by gluetun's itest. Radarr's tests stay green.
 
 ## Kill switch
 
