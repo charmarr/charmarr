@@ -5,6 +5,7 @@
 
 import logging
 import os
+import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, ClassVar
 
@@ -21,6 +22,9 @@ from arrna.juju.status import statuses
 from arrna.ports import Memory
 
 logger = logging.getLogger(__name__)
+
+# Seconds a hook waits for Kubernetes to replace a pod it changed. Usually under a second.
+RESTART_WAIT = 60
 
 type PlainAction = Callable[[ops.CharmBase, ops.ActionEvent], None]
 
@@ -113,7 +117,12 @@ class _ArrnaCharm(ops.CharmBase):
             logger.info("The application is being removed, leaving everything as it is")
             self._leaving = True
             return
-        self._run(rotate=self._due_for_rotation(event))
+        report = self._run(rotate=self._due_for_rotation(event))
+        if report.pod_outdated:
+            # Juju reruns a hook the restart kills. But if the restart catches the agent between
+            # two hooks, it records the next one as failed. So this hook waits to be killed.
+            logger.info("Waiting for Kubernetes to replace this pod")
+            time.sleep(RESTART_WAIT)
 
     def _on_stop(self, _: ops.StopEvent) -> None:
         self._leaving = True

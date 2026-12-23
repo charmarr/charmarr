@@ -131,6 +131,7 @@ Cluster results on ck8s, with a locally packed charm:
 - `Kube.find(api_version, kind, namespace, labels)`: lists objects by label. The permission check finds its Jobs with it. Radarr's tests stay green.
 - A 403 from Kubernetes means "Deploy with --trust" only when RBAC refused, that is when the message names the user who cannot make the call, or gives no reason. Admission checks answer 403 too: a resize the storage class cannot do came back as "Not allowed to patch", found by the storage itest and reproduced on ck8s. Now the charm blocks with "PVC resize failed" and logs Kubernetes' reason.
 - Within the Kubernetes phase, the pod patch now comes after every other object. A pod restarts at once and may read them: gluetun's gateway restarted with a new VXLAN ID in its hash but read the old ConfigMap, and its clients could then not reach it. Found by gluetun's itest. Radarr's tests stay green.
+- A hook that leaves its own pod outdated waits, at most 60 seconds, for Kubernetes to replace the pod. Juju reruns a hook that a restart kills ("hook was terminated"), but when the restart catches the agent between two hooks, it records the next one as failed although it never ran (`runhook.go`: a pending hook is treated as an error). Seen as a rare "hook failed: start" or "leader-elected" on first deploy, caught on ck8s with the log. After the change, 24 of 24 gluetun itest modules on ck8s were clean, each first deploy showing one wait and one terminated hook. Radarr's tests stay green.
 
 ## Kill switch
 
