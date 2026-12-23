@@ -22,6 +22,16 @@ PROBE = "probe"
 PROBE_IMAGE = "ghcr.io/angelnu/pod-gateway:v1.13.0"
 TUNNEL_END = "100.64.0.1"
 INTERNET = "nc -z -w5 1.1.1.1 443"
+CLUSTER_NAME = "kubernetes.default.svc.cluster.local"
+
+
+def resolves(name: str) -> str:
+    return f"nslookup {name} | grep -q '^Name:'"
+
+
+def answered(name: str) -> str:
+    """Busybox's nslookup succeeds on any answer, also on "no such name". Only silence fails."""
+    return f"nslookup -timeout=3 -retry=1 {name}"
 
 
 def settle(juju: jubilant.Juju, restarting: bool = False) -> None:
@@ -41,6 +51,15 @@ def settle(juju: jubilant.Juju, restarting: bool = False) -> None:
 
 def status(s: jubilant.Status, app: str) -> str:
     return s.apps[app].app_status.message
+
+
+def ensure_model(juju: jubilant.Juju) -> None:
+    """pytest-jubilant hides add-model's errors, so the model may be missing. Make it, or fail."""
+    try:
+        juju.cli("show-model", juju.model or "", include_model=False)
+    except jubilant.CLIError:
+        print(f"Model {juju.model} is missing, making it again", flush=True)
+        juju.add_model(juju.model or "")
 
 
 def start_server(juju: jubilant.Juju) -> None:
@@ -89,23 +108,26 @@ def client_settings(juju: jubilant.Juju) -> dict[str, str]:
 
 
 def cluster_cidrs() -> str:
-    """The pod and service networks this cluster uses, and the API server's address.
+    """The pod and service networks this cluster uses. Not the API server: the charm adds it.
 
-    Clusters differ: ck8s gives pods 10.1.0.0/16, the CI runners 10.100.0.0/16. Without the
-    API server, a client on Cilium sends it into the tunnel and loses Kubernetes.
+    Clusters differ: ck8s gives pods 10.1.0.0/16, the CI runners 10.100.0.0/16.
     """
     nodes = kube_all("get", "nodes")["items"]
     node_ips = {a["address"] for n in nodes for a in n["status"].get("addresses", [])}
     pods = kube_all("get", "pods", "-A")["items"]
     pod_ips = {p["status"]["podIP"] for p in pods if p["status"].get("podIP")} - node_ips
     service = kube_all("-n", "default", "get", "service", "kubernetes")["spec"]["clusterIP"]
+    networks = {str(ip_network(f"{ip}/16", strict=False)) for ip in pod_ips}
+    networks.add(str(ip_network(f"{service}/24", strict=False)))
+    return ",".join(sorted(networks))
+
+
+def api_server() -> str:
+    """The API server's own address and port, where Cilium really sends the API service."""
     slice_ = kube_all(
         "-n", "default", "get", "endpointslice", "-l", "kubernetes.io/service-name=kubernetes"
     )["items"][0]
-    networks = {str(ip_network(f"{ip}/16", strict=False)) for ip in pod_ips}
-    networks.add(str(ip_network(f"{service}/24", strict=False)))
-    networks.add(f"{slice_['endpoints'][0]['addresses'][0]}/32")
-    return ",".join(sorted(networks))
+    return f"{slice_['endpoints'][0]['addresses'][0]} {slice_['ports'][0]['port']}"
 
 
 def kube_all(*args: str) -> dict:

@@ -24,6 +24,7 @@ def test_without_the_relation_the_client_is_left_alone(juju: jubilant.Juju) -> N
     pod = kube(juju, "get", "statefulset", PROBE)["spec"]["template"]["spec"]
     containers = [c["name"] for c in pod["containers"] + (pod.get("initContainers") or [])]
     assert not {"vpn-route-init", "vpn-route-sidecar"} & set(containers), containers
+    assert pod["dnsPolicy"] == "ClusterFirst" and "dnsConfig" not in pod
     assert kubectl(juju, "get", "configmap", f"{PROBE}-gateway-client-config").returncode != 0
     assert not in_probe(juju, f"ping -c1 -W3 {TUNNEL_END}"), "the probe still uses the tunnel"
     assert in_probe(juju, INTERNET), "the probe is still locked in"
