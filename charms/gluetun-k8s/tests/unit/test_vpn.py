@@ -91,9 +91,10 @@ def test_a_down_vpn_does_not_stall_the_hook(charm: Charm) -> None:
     state = charm.deploy(charm.state(NORDVPN))
 
     charm.gluetun.running = charm.gluetun.tunnel_up = False
+    before = charm.clock.slept
     charm.hook(state)
 
-    assert charm.clock.slept == 0
+    assert charm.clock.slept == before
 
 
 def test_clients_get_only_the_cluster_cidrs(charm: Charm) -> None:
