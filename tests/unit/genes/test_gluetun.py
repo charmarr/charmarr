@@ -1,0 +1,216 @@
+# Copyright 2025 The Charmarr Project
+# See LICENSE file for licensing details.
+
+"""The gluetun and vpn_gateway genes. The gluetun charm's own tests cover them through Juju."""
+
+from typing import Any
+
+import pytest
+from pydantic import SecretStr
+
+from arrna import Blocked, ConfigSecret, Unknown
+from arrna.effects import RunService
+from arrna.handlers import METRICS_FILE
+from arrna.ports import HttpResponse, PortError
+from arrna.testing import App, FakeKube, World
+from genes import gluetun, vpn_client, vpn_gateway
+from genes.gluetun import decide, observe
+from genes.gluetun.facts import GluetunSettings
+from genes.vpn_gateway.facts import ApiServer, ClusterDns
+from genes.vpn_gateway.observe import api_server, cluster_dns
+
+KEY = ConfigSecret(content={"private-key": SecretStr("wg-key")})
+NORDVPN = GluetunSettings(
+    cluster_cidrs="10.1.0.0/16,10.152.183.0/24",
+    vpn_provider="nordvpn",
+    wireguard_private_key_secret=KEY,
+)
+
+
+class Internet:
+    """Gluetun's API and Cloudflare's trace, which answers only through a working tunnel."""
+
+    def __init__(self) -> None:
+        self.gluetun = "running"
+        self.tunnel_up = True
+
+    def answer(self, method: str, url: str, body: Any) -> HttpResponse:
+        if url.endswith("/v1/vpn/status"):
+            return HttpResponse(status=200, body=f'{{"status": "{self.gluetun}"}}')
+        if not self.tunnel_up:
+            raise PortError("No answer from 1.1.1.1 (ConnectTimeout)")
+        return HttpResponse(status=200, body="fl=1\nip=203.0.113.7\n")
+
+
+def cluster(kube: FakeKube) -> None:
+    kube.objects["EndpointSlice", "kubernetes"] = {
+        "metadata": {"name": "kubernetes", "labels": {"kubernetes.io/service-name": "kubernetes"}},
+        "endpoints": [{"addresses": ["192.168.0.132"]}],
+        "ports": [{"port": 6443}],
+    }
+    kube.objects["Service", "coredns"] = {
+        "metadata": {"name": "coredns"},
+        "spec": {"clusterIP": "10.152.183.10"},
+    }
+
+
+def gateway(settings: GluetunSettings = NORDVPN) -> tuple[App, Internet]:
+    app = App(
+        "gluetun",
+        (gluetun.GENE, gluetun.READINESS, vpn_gateway.GENE),
+        settings=(settings,),
+        containers=("gluetun", "gluetun-exporter"),
+    )
+    internet = Internet()
+    app.fakes.http.answer = internet.answer
+    cluster(app.fakes.kube)
+    return app, internet
+
+
+def settle(world: World, *apps: App) -> dict[str, Any]:
+    """Settle, restarting pods whose template changed, as Kubernetes does."""
+    for _ in range(3):
+        reports = world.settle()
+        if not any(report.pod_outdated for report in reports.values()):
+            return reports
+        for app in apps:
+            app.fakes.kube.restart_pod(app.name)
+    raise AssertionError("The pods change on every restart")
+
+
+def test_clients_route_through_a_connected_gateway() -> None:
+    app, _ = gateway()
+    radarr = App("radarr", (vpn_client.GENE,), containers=("radarr",))
+    world = World(app, radarr)
+    world.relate("radarr:vpn-gateway", "gluetun:vpn-gateway")
+
+    reports = settle(world, app, radarr)
+
+    assert reports["gluetun"].active == ("VPN connected (203.0.113.7)",)
+    published = app.fakes.relations.published["vpn-gateway"]
+    assert published["cluster_cidrs"] == "10.1.0.0/16,10.152.183.0/24"
+    assert published["cluster_dns_ip"] == "10.152.183.10"
+    assert reports["radarr"].waiting == ()
+    service = app.fakes.services.plans["gluetun"]["services"]["gluetun"]
+    assert service["environment"]["FIREWALL_OUTBOUND_SUBNETS"].endswith(",192.168.0.132/32")
+    assert "charmarr_vpn_connected 1" in app.fakes.process.files[METRICS_FILE]
+    template = app.fakes.kube.objects["StatefulSet", "gluetun"]["spec"]["template"]["spec"]
+    assert [c["name"] for c in template["initContainers"]] == ["gateway-init"]
+
+
+def test_a_dead_tunnel_is_published_and_leaves_the_pod_alone() -> None:
+    app, internet = gateway()
+    radarr = App("radarr", (vpn_client.GENE,), containers=("radarr",))
+    world = World(app, radarr)
+    world.relate("radarr:vpn-gateway", "gluetun:vpn-gateway")
+    settle(world, app, radarr)
+    pod = app.fakes.kube.objects["StatefulSet", "gluetun"]["metadata"]["generation"]
+
+    internet.tunnel_up = False
+    reports = settle(world, app, radarr)
+
+    assert reports["gluetun"].waiting == ("VPN not connected",)
+    assert reports["radarr"].waiting == ("Waiting for VPN connection",)
+    assert app.fakes.relations.published["vpn-gateway"]["vpn_connected"] is False
+    assert app.fakes.kube.objects["StatefulSet", "gluetun"]["metadata"]["generation"] == pod
+
+
+def test_bad_config_leaves_the_pod_alone() -> None:
+    app, _ = gateway(GluetunSettings(vpn_provider="nordvpn", wireguard_private_key_secret=KEY))
+
+    report = app.run()
+
+    assert report.blocked == ("cluster-cidrs config is required",)
+    assert app.fakes.kube.writes == 0
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"vpn_type": "openvpn"}, "OpenVPN is not supported"),
+        ({"vpn_provider": ""}, "vpn-provider config is required"),
+        ({"wireguard_private_key_secret": None}, "wireguard-private-key-secret is required"),
+        ({"vpn_provider": "mullvad"}, "wireguard-addresses is required for provider 'mullvad'"),
+        ({"vpn_provider": "custom", "wireguard_addresses": "10.64.0.2/32"}, "vpn-endpoint-ip"),
+        (
+            {"vpn_provider": "custom", "wireguard_addresses": "a", "vpn_endpoint_ip": "b"},
+            "wireguard-public-key",
+        ),
+        (
+            {"wireguard_private_key_secret": ConfigSecret(content={})},
+            "Secret not found or missing private-key",
+        ),
+        ({"custom_overrides": "[1]"}, "custom-overrides: custom-overrides must be a JSON object"),
+        ({"custom_overrides": "{", "cluster_cidrs": ""}, "custom-overrides:"),
+        ({"custom_overrides": '{"A": "1"}', "cluster_cidrs": ""}, "cluster-cidrs config is"),
+    ],
+)
+def test_config_blocks(changes: dict[str, Any], reason: str) -> None:
+    result = decide.config(NORDVPN.model_copy(update=changes))
+
+    assert isinstance(result, Blocked)
+    assert result.reason.startswith(reason)
+
+
+def test_a_custom_server_and_overrides() -> None:
+    settings = NORDVPN.model_copy(
+        update={
+            "vpn_provider": "Custom",
+            "wireguard_addresses": "10.64.0.2/32",
+            "vpn_endpoint_ip": "192.0.2.1",
+            "wireguard_public_key": "pub",
+            "server_cities": "Amsterdam",
+            "custom_overrides": '{"DOT": "on"}',
+        }
+    )
+
+    config = decide.config(settings)
+    assert not isinstance(config, Blocked)
+    effects = decide.workload(config, ApiServer(addresses=("fd00::1",), port=6443)).effects
+
+    service = next(e for e in effects if isinstance(e, RunService) and e.name == "gluetun")
+    assert service.environment["VPN_ENDPOINT_PORT"] == "51820"
+    assert service.environment["SERVER_CITIES"] == "Amsterdam"
+    assert service.environment["DOT"] == "on"
+    assert str(service.environment["FIREWALL_OUTBOUND_SUBNETS"]).endswith(",fd00::1/128")
+
+
+@pytest.mark.parametrize(
+    ("status", "trace", "connected"),
+    [
+        (HttpResponse(status=200, body='{"status": "stopped"}'), None, False),
+        (HttpResponse(status=200, body="not json"), None, False),
+        (PortError("refused"), None, False),
+        (HttpResponse(status=200, body='{"status": "running"}'), HttpResponse(status=500), False),
+        (
+            HttpResponse(status=200, body='{"status": "running"}'),
+            HttpResponse(status=200, body="ip=198.51.100.1"),
+            True,
+        ),
+    ],
+)
+def test_the_tunnel_check(
+    status: HttpResponse | PortError, trace: HttpResponse | None, connected: bool
+) -> None:
+    app, _ = gateway()
+
+    def answer(method: str, url: str, body: Any) -> HttpResponse:
+        found = status if url.endswith("/status") else trace
+        if isinstance(found, PortError):
+            raise found
+        assert found is not None
+        return found
+
+    app.fakes.http.answer = answer
+
+    assert observe.check(app.fakes.http).connected is connected
+
+
+def test_the_cluster_is_found_or_waited_for() -> None:
+    kube = FakeKube()
+    assert isinstance(api_server(kube), Unknown)
+    assert isinstance(cluster_dns(kube), Unknown)
+
+    kube.objects["Service", "kube-dns"] = {"metadata": {}, "spec": {"clusterIP": "10.0.0.10"}}
+
+    assert cluster_dns(kube) == ClusterDns(ip="10.0.0.10")
