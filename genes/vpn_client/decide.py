@@ -62,6 +62,16 @@ def settings(gateway: VpnGatewayData) -> str:
     )
 
 
+def _dns(me: Identity, gateway: VpnGatewayData) -> dict[str, object]:
+    """The gateway's DNS server: outside names through the VPN, cluster names as before."""
+    domain = "svc.cluster.local"
+    return {
+        "nameservers": [f"{gateway.vxlan_ip_network}.1"],
+        "searches": [f"{me.model}.{domain}", domain, "cluster.local"],
+        "options": [{"name": "ndots", "value": "5"}],
+    }
+
+
 def _container(gateway: VpnGatewayData, command: list[str]) -> dict[str, object]:
     return {
         "image": IMAGE,
@@ -87,6 +97,9 @@ def _parts(
             Absent(effect=PodPart(kind="container", name=SIDECAR)),
             Absent(effect=PodPart(kind="volume", name=VOLUME)),
             Absent(effect=PodPart(kind="annotation", name=HASH)),
+            # Kubernetes' default. Removed, Kubernetes would write it back.
+            PodPart(kind="pod-field", name="dnsPolicy", value="ClusterFirst"),
+            Absent(effect=PodPart(kind="pod-field", name="dnsConfig")),
         ]
     data = {"settings.sh": settings(gateway)}
     init = _INIT_COMMAND
@@ -108,6 +121,9 @@ def _parts(
         ),
         PodPart(kind="volume", name=VOLUME, value={"configMap": {"name": config_map(me)}}),
         PodPart(kind="annotation", name=HASH, value=digest),
+        # The cluster DNS would look up outside names outside the VPN.
+        PodPart(kind="pod-field", name="dnsPolicy", value="None"),
+        PodPart(kind="pod-field", name="dnsConfig", value=_dns(me, gateway)),
     ]
 
 

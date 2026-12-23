@@ -156,7 +156,13 @@ class FakeKube:
         self._version = 0
 
     def add_workload(self, app: str, *containers: str) -> None:
-        template = {"spec": {"containers": [{"name": name} for name in containers]}}
+        # With the default Kubernetes writes in, as a real pod has it.
+        template = {
+            "spec": {
+                "containers": [{"name": name} for name in containers],
+                "dnsPolicy": "ClusterFirst",
+            }
+        }
         self.objects["StatefulSet", app] = {
             "metadata": {"name": app, "generation": 1},
             "spec": {"template": template},

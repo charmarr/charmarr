@@ -20,6 +20,7 @@ SIDECAR = "gateway-sidecar"
 VOLUME = "gateway-config"
 HASH = "charmarr.io/gateway-config-hash"
 FIRST_DYNAMIC_IP = 20
+DEFAULT_LOCAL_CIDRS = "10.0.0.0/8 192.168.0.0/16"
 MOUNTS = [{"name": VOLUME, "mountPath": "/config"}]
 
 
@@ -27,12 +28,15 @@ def config_map(me: Identity) -> str:
     return f"{me.app}-gateway-settings"
 
 
-def pod_parts(me: Identity, settings: GatewaySettings, network: GatewayNetwork) -> Desired:
+def pod_parts(
+    me: Identity, settings: GatewaySettings, network: GatewayNetwork, dns: ClusterDns
+) -> Desired:
     """pod-gateway's VXLAN end and its DHCP and DNS server, once the VPN can run.
 
     They must not depend on the VPN's state, or the pod would restart whenever it flaps.
     """
     defaults = VpnGatewayData.model_fields
+    direct = " ".join(network.cluster_cidrs.replace(",", " ").split())
     data = {
         "settings.sh": "\n".join(
             [
@@ -40,6 +44,15 @@ def pod_parts(me: Identity, settings: GatewaySettings, network: GatewayNetwork) 
                 f'VXLAN_IP_NETWORK="{defaults["vxlan_ip_network"].default}"',
                 f'VXLAN_PORT="{defaults["vxlan_port"].default}"',
                 f'VXLAN_GATEWAY_FIRST_DYNAMIC_IP="{FIRST_DYNAMIC_IP}"',
+                # The DNS server sends cluster names here, the rest through the VPN. Left
+                # unset, it guesses from /etc/resolv.conf, which gluetun rewrites.
+                f'DNS_LOCAL_SERVER="{dns.ip}"',
+                # Its image trusts only the root key retired in 2026, so it rejects every
+                # answer. The resolver it asks through the VPN checks DNSSEC itself.
+                'GATEWAY_ENABLE_DNSSEC="false"',
+                # pod-gateway's own firewall lets out only these, and its defaults may miss
+                # the cluster DNS.
+                f'VPN_LOCAL_CIDRS="{DEFAULT_LOCAL_CIDRS} {direct}"',
             ]
         ),
         "nat.conf": "",
