@@ -39,6 +39,23 @@ def status(s: jubilant.Status, app: str) -> str:
     return s.apps[app].app_status.message
 
 
+def start_server(juju: jubilant.Juju) -> None:
+    """The WireGuard server, or what stopped it, as CI keeps nothing else."""
+    applied = kubectl(juju, "apply", "-f", str(SERVER))
+    assert applied.returncode == 0, applied.stderr
+    ready = kubectl(juju, "wait", "--for=condition=ready", "pod/wg-server", "--timeout=300s")
+    if ready.returncode == 0:
+        return
+    found = [
+        kubectl(juju, "describe", "pod", "wg-server").stdout,
+        kubectl(juju, "logs", "wg-server", "--tail=30").stdout,
+        kubectl(juju, "logs", "wg-server", "--previous", "--tail=30").stdout,
+        subprocess.run(["modinfo", "wireguard"], capture_output=True, text=True).stderr,
+        subprocess.run(["uname", "-r"], capture_output=True, text=True).stdout,
+    ]
+    raise AssertionError("The WireGuard server did not start\n" + "\n".join(found))
+
+
 def kubectl(juju: jubilant.Juju, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["kubectl", "-n", juju.model or "", *args], capture_output=True, text=True, timeout=330
