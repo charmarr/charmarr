@@ -13,6 +13,9 @@ spec:
     args:
     - |
       umask 077
+      # Ubuntu 26.04's AppArmor profile for /usr/bin/wg applies in containers too, and stops it
+      # reading the key. A copy elsewhere is not confined, as with dig in genes/vpn_client.
+      cp /usr/bin/wg /tmp/wg && wg() { /tmp/wg "$@"; }
       [ -f /keys/server ] || { mkdir -p /keys; wg genkey > /keys/server; wg genkey > /keys/client; }
       ip link del wg0 2>/dev/null || true
       ip link add wg0 type wireguard

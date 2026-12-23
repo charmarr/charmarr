@@ -39,7 +39,7 @@ def juju(juju: jubilant.Juju) -> jubilant.Juju:
         config={
             "vpn-provider": "custom",
             "vpn-endpoint-ip": kube(juju, "get", "pod", "wg-server")["status"]["podIP"],
-            "wireguard-public-key": in_server(juju, "wg pubkey < /keys/server"),
+            "wireguard-public-key": in_server(juju, "/tmp/wg pubkey < /keys/server"),
             "wireguard-addresses": "100.64.0.2/32",
             "wireguard-private-key-secret": str(key),
             "cluster-cidrs": cluster_cidrs(),
