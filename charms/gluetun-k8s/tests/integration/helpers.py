@@ -3,8 +3,12 @@
 
 """Helper functions specific to gluetun-k8s integration tests."""
 
+import json
 import logging
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -18,42 +22,82 @@ from charmarr_lib.testing import get_oci_resources
 logger = logging.getLogger(__name__)
 
 CHARM_DIR = Path(__file__).parent.parent.parent
+ROOT = CHARM_DIR.parent.parent
+KUBECTL_TIMEOUT = 60
+PROBE = "probe"
+PROBE_POD = f"{PROBE}-0"
+PROBE_IMAGE = "ghcr.io/angelnu/pod-gateway:v1.13.0"
+PROBE_SIDECAR = "vpn-route-sidecar"
+PROBE_CONFIGMAP = f"{PROBE}-gateway-client-config"
+TRACE_URL = "http://1.1.1.1/cdn-cgi/trace"
+INTERNET = "1.1.1.1 443"
 EXTERNAL_IP_ATTEMPTS = 3
 EXTERNAL_IP_WAIT = 5
 
 
-class MultimeterActionError(RuntimeError):
-    """A multimeter action did not complete."""
-
-
-def run_multimeter_action(
-    juju: jubilant.Juju, action: str, params: dict[str, Any] | None = None
-) -> dict[str, str]:
-    """Run an action on charmarr-multimeter, raising if it does not complete.
-
-    The shared helper returns an empty dict on any failure, which turns an
-    unreachable agent into a result that reads as "the resource does not exist"
-    and lets connectivity assertions pass without ever running.
-    """
-    try:
-        result = juju.run("charmarr-multimeter/0", action, params or {})
-    except Exception as e:
-        raise MultimeterActionError(f"multimeter action {action!r} did not complete: {e}") from e
-    return dict(result.results)
+class ProbeError(RuntimeError):
+    """A command could not run in the probe."""
 
 
 class VXLANInfo(BaseModel):
-    """VXLAN interface info returned from check-vxlan-interface action."""
+    """The probe's tunnel interface to the gateway."""
 
     exists: bool
     ip: str
 
 
-class NetworkPolicyInfo(BaseModel):
-    """NetworkPolicy info returned from check-network-policy action."""
+class PodContainers(BaseModel):
+    """The containers in a StatefulSet's pod template."""
 
-    exists: bool
-    egress_cidrs: list[str]
+    containers: list[str]
+    init_containers: list[str]
+
+
+def kubectl(juju: jubilant.Juju, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["kubectl", "-n", juju.model or "", *args],
+        capture_output=True,
+        text=True,
+        timeout=KUBECTL_TIMEOUT,
+    )
+
+
+def kube_json(juju: jubilant.Juju, *args: str) -> dict[str, Any] | None:
+    """An object as JSON, or None if it does not exist."""
+    result = kubectl(juju, "get", *args, "-o", "json")
+    return json.loads(result.stdout) if result.returncode == 0 else None
+
+
+def run_in_probe(
+    juju: jubilant.Juju, command: str, container: str = PROBE
+) -> subprocess.CompletedProcess[str]:
+    """Run a shell command in the probe's pod. kubectl reaches the containers Juju does not know."""
+    return kubectl(juju, "exec", PROBE_POD, "-c", container, "--", "sh", "-c", command)
+
+
+def pack_probe_charm() -> Path:
+    """The probe CI packed, or packed here with the shared code it imports."""
+    if built := os.environ.get("TEST_CHARMS_DIR"):
+        return next(Path(built).glob("arrna-vpn-probe_*.charm"))
+    packed = subprocess.run(
+        [sys.executable, str(ROOT / "tools/build.py"), str(ROOT / "tests/charms/vpn-probe")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return Path(packed.stdout.split()[-1])
+
+
+def deploy_probe(juju: jubilant.Juju) -> None:
+    """Deploy the probe: a pod behind the kill switch whose workload only waits."""
+    if PROBE in juju.status().apps:
+        return
+    juju.deploy(
+        str(pack_probe_charm()),
+        app=PROBE,
+        trust=True,
+        resources={"probe-image": PROBE_IMAGE},
+    )
 
 
 def pack_gluetun_charm() -> Path:
@@ -84,73 +128,70 @@ def deploy_gluetun_charm(
 
 
 @retry(
-    retry=retry_if_exception_type(MultimeterActionError),
+    retry=retry_if_exception_type(ProbeError),
     stop=stop_after_attempt(EXTERNAL_IP_ATTEMPTS),
     wait=wait_fixed(EXTERNAL_IP_WAIT),
     reraise=True,
 )
-def get_external_ip(juju: jubilant.Juju) -> str | None:
-    """Get external IP from multimeter container.
+def get_external_ip(juju: jubilant.Juju) -> str:
+    """The address the probe's traffic leaves the internet from, as Cloudflare sees it.
 
-    The action asks a third-party echo service over the tunnel, so a reset
-    connection says nothing about the VPN. Retry before believing it.
+    A third-party service over the tunnel can drop a connection that says nothing about
+    the VPN. Retry before believing it.
     """
-    results = run_multimeter_action(juju, "get-external-ip")
-    return results.get("ip") or None
+    result = run_in_probe(juju, f"wget -qO- -T5 {TRACE_URL}")
+    for line in result.stdout.splitlines():
+        if line.startswith("ip="):
+            return line.removeprefix("ip=")
+    raise ProbeError(f"No answer from {TRACE_URL}: {result.stderr.strip()}")
 
 
 def get_vxlan_info(juju: jubilant.Juju) -> VXLANInfo:
-    """Get VXLAN interface info from multimeter container."""
-    results = run_multimeter_action(juju, "check-vxlan-interface")
-    return VXLANInfo(
-        exists=results.get("exists") == "true",
-        ip=results.get("ip", ""),
+    """The probe's vxlan0 interface and its IPv4 address."""
+    result = run_in_probe(juju, "ip -4 -o addr show dev vxlan0")
+    fields = result.stdout.split()
+    ip = fields[fields.index("inet") + 1] if "inet" in fields else ""
+    return VXLANInfo(exists=result.returncode == 0, ip=ip)
+
+
+def get_gateway_client_settings(juju: jubilant.Juju) -> dict[str, str]:
+    """The variables in the probe's settings.sh, which pod-gateway reads on start."""
+    configmap = kube_json(juju, "configmap", PROBE_CONFIGMAP)
+    assert configmap is not None, f"ConfigMap {PROBE_CONFIGMAP} not found"
+    lines = configmap["data"]["settings.sh"].splitlines()
+    pairs = (line.split("=", 1) for line in lines if "=" in line)
+    return {name: value.strip('"') for name, value in pairs}
+
+
+def configmap_exists(juju: jubilant.Juju, name: str) -> bool:
+    return kube_json(juju, "configmap", name) is not None
+
+
+def get_pod_containers(juju: jubilant.Juju, app: str) -> PodContainers:
+    statefulset = kube_json(juju, "statefulset", app)
+    assert statefulset is not None, f"StatefulSet {app} not found"
+    spec = statefulset["spec"]["template"]["spec"]
+    return PodContainers(
+        containers=[c["name"] for c in spec["containers"]],
+        init_containers=[c["name"] for c in spec.get("initContainers") or []],
     )
 
 
-def get_container_env_var(
-    juju: jubilant.Juju, namespace: str, name: str, container: str, var: str
-) -> str:
-    """Get a single environment variable from a container."""
-    results = run_multimeter_action(
-        juju,
-        "get-container-env",
-        {"namespace": namespace, "name": name, "container": container, "var": var},
-    )
-    return results.get("value", "")
+def can_reach_internet(juju: jubilant.Juju) -> bool:
+    return run_in_probe(juju, f"nc -z -w5 {INTERNET}").returncode == 0
 
 
-def get_network_policy_info(juju: jubilant.Juju, namespace: str, name: str) -> NetworkPolicyInfo:
-    """Get NetworkPolicy info via multimeter action."""
-    results = run_multimeter_action(
-        juju, "check-network-policy", {"namespace": namespace, "name": name}
-    )
-    cidrs_str = results.get("egress-cidrs", "")
-    return NetworkPolicyInfo(
-        exists=results.get("exists") == "true",
-        egress_cidrs=cidrs_str.split(",") if cidrs_str else [],
-    )
+def has_kill_switch(juju: jubilant.Juju) -> bool:
+    """The firewall chain the kill switch adds to the pod's network namespace."""
+    rules = run_in_probe(juju, "iptables -S CHARMARR-KILL-SWITCH", container=PROBE_SIDECAR)
+    return rules.returncode == 0
 
 
-def configmap_exists(juju: jubilant.Juju, namespace: str, name: str) -> bool:
-    """Check if a ConfigMap exists via multimeter action."""
-    results = run_multimeter_action(
-        juju, "check-configmap", {"namespace": namespace, "name": name}
-    )
-    return results.get("exists") == "true"
-
-
-def get_gateway_client_config(juju: jubilant.Juju) -> dict[str, str]:
-    """Get gateway client config from multimeter's ConfigMap."""
-    return run_multimeter_action(juju, "get-gateway-client-config")
-
-
-def check_connectivity(juju: jubilant.Juju, target: str, timeout: int = 5) -> bool:
-    """Check if multimeter can reach a target via multimeter action."""
-    results = run_multimeter_action(
-        juju, "check-connectivity", {"target": target, "timeout": timeout}
-    )
-    return results.get("reachable") == "true"
+def get_app_status(juju: jubilant.Juju, app: str) -> tuple[str, str]:
+    status = juju.status().apps.get(app)
+    if not status:
+        return ("unknown", "App not found")
+    return (status.app_status.current, status.app_status.message)
 
 
 def get_gluetun_status(juju: jubilant.Juju) -> tuple[str, str]:

@@ -8,12 +8,12 @@ Feature: VPN Connection
     Then the gluetun charm should be active
     And the gluetun charm status should show a VPN IP
 
-  Scenario: Multimeter routes traffic through VPN
-    Given the charmarr-multimeter charm is deployed
-    And charmarr-multimeter is related to gluetun via vpn-gateway
-    Then the multimeter external IP should match the gluetun VPN IP
+  Scenario: The probe routes traffic through VPN
+    Given the probe charm is deployed
+    And the probe is related to gluetun via vpn-gateway
+    Then the probe external IP should match the gluetun VPN IP
 
-  Scenario: Multimeter has VXLAN interface configured
-    Given the charmarr-multimeter charm is deployed
-    And charmarr-multimeter is related to gluetun via vpn-gateway
-    Then the multimeter should have a vxlan interface
+  Scenario: The probe has VXLAN interface configured
+    Given the probe charm is deployed
+    And the probe is related to gluetun via vpn-gateway
+    Then the probe should have a vxlan interface

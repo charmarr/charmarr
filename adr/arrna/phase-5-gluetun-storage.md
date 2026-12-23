@@ -71,6 +71,11 @@ Cluster results on ck8s, with a locally packed charm, a dead endpoint (192.0.2.1
 - Gluetun stopped by hand: the watch woke the charm within seconds, it started gluetun again, and the status stayed "VPN not connected".
 - A working tunnel is checked by the integration tests in CI, which have the key.
 
+Integration tests in CI:
+
+- **Multimeter is dropped** from gluetun's tests: the released one cannot start behind a gateway on Ubuntu 26.04 (the `dig` crash below). The suites use `tests/charms/vpn-probe` instead and read the client's state with `kubectl`. The shared workflow packs it beside gluetun (its `test-charms` input). The kill switch scenarios check the firewall in the pod, not a NetworkPolicy, which the gene removes.
+- **The suites run one at a time** (the workflow's `max-parallel`). Side by side, four tunnels with one WireGuard key took the server's endpoint from each other, and each VPN dropped every 15 to 20 seconds. Run alone in CI, the status stayed "VPN connected" with one address.
+
 Found, not changed: pod-gateway's `gateway-init` lets the **gateway pod's own** traffic out on port 443 and to 10.0.0.0/8 and 192.168.0.0/16 (its defaults `VPN_TRAFFIC_PORT` and `VPN_LOCAL_CIDRS`). While gluetun is down, the route falls back to `eth0`, so that traffic, such as the charm's, leaves without the tunnel. **Clients' traffic does not**: pod-gateway forwards only to `tun0`. Proven on ck8s: with gluetun stopped and `tun0` gone, the client got no answer. Already so with charmarr-lib's gateway. Fix it with the DNS leak: both are pod-gateway settings.
 
 ## Storage
@@ -158,6 +163,7 @@ Not covered:
 - **DNS leaks.** Pods still ask the cluster DNS, which looks up outside names outside the VPN. pod-gateway expects clients to use the gateway's DNS on the tunnel. Neither charmarr-lib nor the gene does that today. Fix it in its own PR after the gluetun port.
 - **Gluetun's own firewall has the same Cilium problem.** It allows only `cluster-cidrs`, so on Cilium gluetun's charm cannot reach the API server unless the operator adds its address, and its `install` hook times out. The client copies `cluster-cidrs` into its kill switch, so that address is then open on every port, not only the API's. Fixed by the gluetun port: it finds the API server itself, as the client gene does.
 - **A wrong pod CIDR in `cluster-cidrs` makes gluetun restart forever.** Its firewall then drops the kubelet's health checks, which on Cilium come from an address in the pod range. Found in CI: the runners give pods 10.100.0.0/16, ck8s gives 10.1.0.0/16. The test now finds the ranges from the cluster. Not fixed by the gluetun port: the ranges cannot be found reliably on Kubernetes 1.32 with Cilium, so `cluster-cidrs` stays required.
+- **Without the API server in `cluster-cidrs`, a client cannot recover on Cilium.** The kill switch lets the API server through, but the client routes it to the gateway, and with the VPN down nothing answers. Its charm then cannot reach Kubernetes to take the corrected `cluster-cidrs` into its ConfigMap, so fixing the config and restarting the pod change nothing; only removing the app does. Found on ck8s. Fix with the DNS leak: the client gene should keep the API server off the tunnel, as its kill switch already knows its address.
 - **A Juju controller outside the cluster** is blocked, as it was before. The charm then stops working, so it fails closed.
 - **Calico is not tested on a cluster**, by decision. The rules sit in the pod and do not depend on the CNI. Only the API server address does, and that is the Cilium case ck8s covers.
 

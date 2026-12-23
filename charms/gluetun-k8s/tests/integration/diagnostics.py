@@ -144,13 +144,13 @@ def log_failure_context(model: str | None = None) -> None:
                     "logs",
                     "-n",
                     target,
-                    "charmarr-multimeter-0",
+                    "probe-0",
                     "-c",
                     "vpn-route-init",
                     flag,
                 ],
             )
         _run(
-            f"{target}/multimeter-describe",
-            ["kubectl", "describe", "pod", "-n", target, "charmarr-multimeter-0"],
+            f"{target}/probe-describe",
+            ["kubectl", "describe", "pod", "-n", target, "probe-0"],
         )

@@ -72,7 +72,9 @@ jobs:
             echo "storage=true" >> "$GITHUB_OUTPUT"
           fi
 
+          # Gluetun's suites deploy the probe as their client.
           if { echo "$changed" | grep "^charms/gluetun-k8s/" | grep -qv "^charms/gluetun-k8s/terraform/"; } || shared_changed charms/gluetun-k8s \
+            || echo "$changed" | grep -q "^tests/charms/vpn-probe/" || shared_changed tests/charms/vpn-probe \
             || echo "$changed" | grep -q "^\.github/workflows/_gluetun-k8s-"; then
             echo "gluetun=true" >> "$GITHUB_OUTPUT"
           fi
