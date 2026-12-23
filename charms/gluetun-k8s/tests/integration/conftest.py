@@ -17,6 +17,7 @@ from tests.integration.helpers import (
     PROBE,
     PROBE_IMAGE,
     cluster_cidrs,
+    ensure_model,
     in_server,
     kube,
     packed,
@@ -29,6 +30,7 @@ from tests.integration.helpers import (
 
 @pytest.fixture(scope="module")
 def juju(juju: jubilant.Juju) -> jubilant.Juju:
+    ensure_model(juju)
     start_server(juju)
     key = juju.add_secret("vpn-key", {"private-key": in_server(juju, "cat /keys/client")})
     juju.deploy(
