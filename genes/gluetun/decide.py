@@ -91,16 +91,25 @@ def _invalid(settings: GluetunSettings, cidrs: str, provider: str, has_key: bool
     return None
 
 
-def network(config: VpnConfig) -> GatewayNetwork:
-    return GatewayNetwork(cluster_cidrs=config.cluster_cidrs)
+def _direct(config: VpnConfig, api: ApiServer) -> list[str]:
+    """What stays off the tunnel: the cluster, and the API server's own address.
+
+    On Cilium, calls to the API service reach the API server's own address. Sent into a dead
+    tunnel, a pod's charm could no longer reach Kubernetes to fix its own routes.
+    """
+    cidrs = [c.strip() for c in config.cluster_cidrs.split(",") if c.strip()]
+    servers = [f"{address}/{32 if ':' not in address else 128}" for address in api.addresses]
+    return list(dict.fromkeys(cidrs + servers))
+
+
+def network(config: VpnConfig, api: ApiServer) -> GatewayNetwork:
+    return GatewayNetwork(cluster_cidrs=",".join(_direct(config, api)))
 
 
 def workload(config: VpnConfig, api: ApiServer) -> Desired:
     cidrs = [c.strip() for c in config.cluster_cidrs.split(",") if c.strip()]
-    # Gluetun's firewall lets out only the tunnel and these. On Cilium, the charm's calls to
-    # the API service reach the API server's own address, so that must be let out too.
-    servers = [f"{address}/{32 if ':' not in address else 128}" for address in api.addresses]
-    outbound = list(dict.fromkeys(cidrs + servers))
+    # Gluetun's firewall lets out only the tunnel and these.
+    outbound = _direct(config, api)
     # Kubelet probes and the clients' VXLAN traffic come in from the cluster.
     rules = "\n".join(f"iptables -I INPUT -s {cidr} -j ACCEPT" for cidr in cidrs)
     environment = {

@@ -97,9 +97,11 @@ def test_a_down_vpn_does_not_stall_the_hook(charm: Charm) -> None:
     assert charm.clock.slept == before
 
 
-def test_clients_get_only_the_cluster_cidrs(charm: Charm) -> None:
+def test_clients_keep_the_cluster_and_the_api_server_off_the_tunnel(charm: Charm) -> None:
     relation = gateway()
 
     state = charm.deploy(charm.state(NORDVPN, relation))
 
-    assert (published(state, relation) or {}).get("cluster_cidrs") == NORDVPN["cluster-cidrs"]
+    cidrs = (published(state, relation) or {}).get("cluster_cidrs", "").split(",")
+    assert cidrs[:-1] == NORDVPN["cluster-cidrs"].split(",")
+    assert cidrs[-1].endswith("/32")

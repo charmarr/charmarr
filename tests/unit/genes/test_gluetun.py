@@ -88,7 +88,8 @@ def test_clients_route_through_a_connected_gateway() -> None:
 
     assert reports["gluetun"].active == ("VPN connected (203.0.113.7)",)
     published = app.fakes.relations.published["vpn-gateway"]
-    assert published["cluster_cidrs"] == "10.1.0.0/16,10.152.183.0/24"
+    # The API server stays off the tunnel, or a dead tunnel would cut the client's charm off.
+    assert published["cluster_cidrs"] == "10.1.0.0/16,10.152.183.0/24,192.168.0.132/32"
     assert published["cluster_dns_ip"] == "10.152.183.10"
     assert reports["radarr"].waiting == ()
     service = app.fakes.services.plans["gluetun"]["services"]["gluetun"]
@@ -96,6 +97,10 @@ def test_clients_route_through_a_connected_gateway() -> None:
     assert "charmarr_vpn_connected 1" in app.fakes.process.files[METRICS_FILE]
     template = app.fakes.kube.objects["StatefulSet", "gluetun"]["spec"]["template"]["spec"]
     assert [c["name"] for c in template["initContainers"]] == ["gateway-init"]
+    gateway_settings = app.fakes.kube.objects["ConfigMap", "gluetun-gateway-settings"]["data"]
+    assert 'DNS_LOCAL_SERVER="10.152.183.10"' in gateway_settings["settings.sh"]
+    assert 'GATEWAY_ENABLE_DNSSEC="false"' in gateway_settings["settings.sh"]
+    assert "192.168.0.132/32" in gateway_settings["settings.sh"]
 
 
 def test_a_dead_tunnel_is_published_and_leaves_the_pod_alone() -> None:
