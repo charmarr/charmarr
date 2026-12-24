@@ -21,7 +21,7 @@ output "provides" {
 output "requires" {
   description = "Map of required endpoints for integration"
   value = {
-    logging          = "logging"
-    charm_tracing    = "charm-tracing"
+    logging       = "logging"
+    charm_tracing = "charm-tracing"
   }
 }
