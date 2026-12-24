@@ -12,13 +12,13 @@ on:
 
 jobs:
   quality:
-    uses: charmarr/.github/.github/workflows/charm-ci.yaml@v2
+    uses: charmarr/.github/.github/workflows/charm-ci.yaml@v3
     with:
       charm-path: charms/seerr-k8s
 
   publish:
     needs: quality
-    uses: charmarr/.github/.github/workflows/charm-publish.yaml@v2
+    uses: charmarr/.github/.github/workflows/charm-publish.yaml@v3
     with:
       charm-path: charms/seerr-k8s
       channel: latest/edge
