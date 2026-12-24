@@ -8,7 +8,8 @@ description: |
 
   This charm provides:
   - Automatic Radarr/Sonarr configuration via relations
-  - Ingress integration for external access (Istio)
+  - Ingress integration for external access (Traefik)
+  - Zero-touch first-run setup against a related Jellyfin
   - Migration from overseerr-k8s via Juju actions
 
   After deployment:
@@ -46,11 +47,11 @@ parts:
     build-snaps: [astral-uv]
 
 charm-libs:
-  - lib: istio_beacon_k8s.service_mesh
-    version: "0"
-  - lib: istio_ingress_k8s.istio_ingress_route
-    version: "0"
   - lib: prometheus_k8s.prometheus_scrape
+    version: "0"
+  - lib: loki_k8s.loki_push_api
+    version: "1"
+  - lib: tempo_coordinator_k8s.tracing
     version: "0"
   # FIXME: velero_libs.velero_backup_config not yet on Charmhub.
   # Check with Kubeflow team when it's published, then fetch via charmcraft fetch-libs.
@@ -79,10 +80,6 @@ storage:
     description: Seerr configuration and database.
 
 provides:
-  provide-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Access cross-model applications via service mesh
   crowsnest:
     interface: crowsnest
     optional: true
@@ -105,10 +102,6 @@ provides:
       and graph signal for the request-management tier.
 
 requires:
-  require-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Allow cross-model access via service mesh
   media-manager:
     interface: media-manager
     description: Connection to media managers (Radarr, Sonarr)
@@ -121,21 +114,21 @@ requires:
       over its administrator credentials, which completes Seerr's first-run
       setup without the web UI wizard. Plex still requires the wizard, since
       its OAuth handshake cannot be driven by the charm.
-  service-mesh:
-    interface: service_mesh
-    limit: 1
-    optional: true
-    description: Subscribe this charm into a service mesh
-  istio-ingress-route:
-    interface: istio_ingress_route
-    limit: 1
-    optional: true
-    description: Ingress routing via Istio gateway
   ingress:
     interface: ingress
     limit: 1
     optional: true
     description: Generic ingress routing
+  logging:
+    interface: loki_push_api
+    limit: 1
+    optional: true
+    description: Forwards Pebble service logs to Loki
+  charm-tracing:
+    interface: tracing
+    limit: 1
+    optional: true
+    description: Charm hook execution traces to Tempo via ops[tracing]
 
 config:
   options:
@@ -145,12 +138,6 @@ config:
       description: |
         Application log level.
         One of: debug, info, warn, error
-    ingress-port:
-      type: int
-      default: 80
-      description: |
-        Listener port requested on the Istio ingress gateway.
-        Applies only to the istio-ingress-route relation.
     api-key-rotation:
       type: string
       default: "disabled"

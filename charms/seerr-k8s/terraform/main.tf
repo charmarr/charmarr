@@ -13,7 +13,6 @@ resource "juju_application" "seerr" {
 
   config = merge(
     {
-      ingress-port     = var.ingress_port
       log-level        = var.log_level
       api-key-rotation = var.api_key_rotation
     },
