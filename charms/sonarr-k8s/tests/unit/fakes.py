@@ -26,6 +26,18 @@ def _json(status: int, body: Any) -> httpx.Response:
     return httpx.Response(status, json=body)
 
 
+# Sonarr never shows a stored secret back.
+SECRET_FIELDS = ("apiKey", "password")
+
+
+def masked(client: dict[str, Any]) -> dict[str, Any]:
+    fields = [
+        {**field, "value": "********"} if field["name"] in SECRET_FIELDS else field
+        for field in client.get("fields", [])
+    ]
+    return {**client, "fields": fields}
+
+
 class FakeSonarr:
     """Sonarr's API, as far as the charm uses it.
 
@@ -76,9 +88,9 @@ class FakeSonarr:
             case "GET", ["queue"]:
                 return _json(200, {"records": []})
             case "GET", ["downloadclient"]:
-                return _json(200, list(self.download_clients.values()))
+                return _json(200, [masked(c) for c in self.download_clients.values()])
             case "GET", ["downloadclient", number]:
-                return _json(200, self.download_clients[int(number)])
+                return _json(200, masked(self.download_clients[int(number)]))
             case "POST", ["downloadclient"]:
                 return _json(201, self._add(self.download_clients, body))
             case "PUT", ["downloadclient", number]:
@@ -139,6 +151,10 @@ class KubeApi:
         """Do what Kubernetes does after the pod template changed."""
         self.cluster.restart_pod(self._app)
         self.cluster.objects["Pod", f"{self._app}-0"].update(apiVersion="v1", kind="Pod")
+
+    def pod_is_current(self) -> bool:
+        labels = self.cluster.objects["Pod", f"{self._app}-0"]["metadata"]["labels"]
+        return labels["controller-revision-hash"] == self.statefulset()["status"]["updateRevision"]
 
     def statefulset(self) -> dict[str, Any]:
         return self.cluster.objects["StatefulSet", self._app]
