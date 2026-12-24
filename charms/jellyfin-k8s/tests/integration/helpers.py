@@ -82,7 +82,7 @@ def get(juju: jubilant.Juju, url: str, *headers: str) -> tuple[int, str]:
     for header in headers:
         command += ["-H", header]
     # Juju runs this through a shell, which would cut a URL at its first `&`.
-    done = juju.exec(*(shlex.quote(part) for part in (*command, url)), unit=f"{JELLYFIN}/0")
+    done = juju.exec(*command, shlex.quote(url), unit=f"{JELLYFIN}/0")
     body, code = done.stdout.rsplit("\n", 1)
     return int(code), body
 
