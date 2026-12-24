@@ -44,6 +44,7 @@ Until phase 7, every merge to `main` publishes to `latest/edge`. So phases 2 to 
 - **`charmcraft.yaml` stays handwritten**, checked against the recipe in CI.
 - **Models are frozen Pydantic**, not dataclasses.
 - **Bazel and Buildbarn** wait until after phase 8.
+- **Integration tests are plain pytest**, as in gluetun: no Gherkin, no `pytest-bdd`. Each test reads as what it checks, and a failure points at one Python line. Every port writes them this way, and radarr and storage are converted to match.
 
 ## Still open
 
