@@ -1,42 +1,32 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-"""Pytest configuration for plex-k8s integration tests."""
+"""One deployment per test module: Plex and the storage it needs.
 
-import os
-from pathlib import Path
+Each module gets its own model, so CI runs them side by side. Plex has no claim token
+here, so it waits for one.
+"""
 
 import jubilant
 import pytest
 
-from charmarr_lib.testing.steps.storage import deploy_storage_from_charmhub
-from tests.integration.helpers import deploy_plex_charm, pack_plex_charm
-
-pytest_plugins = [
-    "charmarr_lib.testing.steps.storage",
-    "charmarr_lib.testing.steps.ingress",
-    "tests.integration.steps.plex_steps",
-]
-
-
-@pytest.fixture(scope="session")
-def charm_path() -> Path:
-    """Get charm path from CI or pack locally."""
-    if env_path := os.environ.get("CHARM_PATH"):
-        return Path(env_path)
-    return pack_plex_charm()
+from tests.integration.helpers import (
+    CHARM_DIR,
+    PLEX,
+    STORAGE,
+    deploy_storage,
+    ensure_model,
+    packed,
+    resources,
+    settle,
+)
 
 
 @pytest.fixture(scope="module")
-def storage_deployed(juju: jubilant.Juju) -> None:
-    """Ensure charmarr-storage is deployed."""
-    deploy_storage_from_charmhub(juju)
-
-
-@pytest.fixture(scope="module")
-def plex_deployed(juju: jubilant.Juju, charm_path: Path, storage_deployed: None) -> None:
-    """Ensure plex is deployed with storage."""
-    status = juju.status()
-    if "plex" in status.apps:
-        return
-    deploy_plex_charm(juju, charm_path)
+def juju(juju: jubilant.Juju) -> jubilant.Juju:
+    ensure_model(juju)
+    deploy_storage(juju)
+    juju.deploy(str(packed(CHARM_DIR)), app=PLEX, trust=True, resources=resources(CHARM_DIR))
+    juju.integrate(f"{PLEX}:media-storage", f"{STORAGE}:media-storage")
+    settle(juju)
+    return juju
