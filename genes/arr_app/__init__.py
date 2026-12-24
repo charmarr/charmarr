@@ -48,3 +48,12 @@ def readiness(arr: Arr) -> Gene:
         return decide.readiness(arr, base)
 
     return Gene(name="arr_readiness", decide=check, every_unit=True)
+
+
+def run_as(*, uid: int, gid: int) -> Gene:
+    """For an app with no shared storage, which runs as a fixed user."""
+
+    def fixed() -> RunAs:
+        return RunAs(uid=uid, gid=gid)
+
+    return Gene(name="run_as", derive=fixed)
