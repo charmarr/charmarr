@@ -181,8 +181,6 @@ module "prowlarr" {
   constraints      = var.prowlarr.constraints
   revision         = var.prowlarr.revision
   config           = var.prowlarr.config
-  ingress_port     = var.prowlarr.ingress_port
-  ingress_path     = var.prowlarr.ingress_path
   api_key_rotation = "monthly"
 }
 
