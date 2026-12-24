@@ -5,7 +5,13 @@ from typing import Any
 
 from arrna import Desired, Identity, Once, Peer, Peers
 from arrna.effects import Publish
-from genes.applications.facts import Applications, IndexerOffer, IndexerRequest, SyncIndexers
+from genes.applications.facts import (
+    Applications,
+    ApplicationsSettings,
+    IndexerOffer,
+    IndexerRequest,
+    SyncIndexers,
+)
 from genes.arr_app.facts import ArrApi
 from genes.ingress.facts import UrlBase
 
@@ -20,6 +26,8 @@ _IMPLEMENTATIONS = {
     "readarr": ("Readarr", "ReadarrSettings"),
     "whisparr": ("Whisparr", "WhisparrSettings"),
 }
+
+_SYNC_LEVELS = {"full-sync": "fullSync", "add-remove-only": "addOnly", "disabled": "disabled"}
 
 # Newznab categories, the defaults of Prowlarr's application schema.
 # https://wiki.servarr.com/en/prowlarr/settings#categories
@@ -48,9 +56,16 @@ def offer(port: int, api_key: str, me: Identity, base: UrlBase) -> Desired:
     return Desired.of(publish)
 
 
-def applications(port: int, me: Identity, peers: Peers[IndexerRequest], api: ArrApi) -> Desired:
+def applications(
+    port: int,
+    me: Identity,
+    peers: Peers[IndexerRequest],
+    settings: ApplicationsSettings,
+    api: ArrApi,
+) -> Desired:
     url = f"http://{me.service_host}:{port}"
-    wanted = {p.data.instance_name: application(p, url) for p in peers.ready}
+    level = _SYNC_LEVELS[settings.sync_level]
+    wanted = {p.data.instance_name: application(p, url, level) for p in peers.ready}
     return Desired.of(
         # A manager whose data we cannot read yet may still be wanted, so nothing is removed.
         Applications(api=api, applications=wanted, prune=not peers.pending),
@@ -59,13 +74,13 @@ def applications(port: int, me: Identity, peers: Peers[IndexerRequest], api: Arr
     )
 
 
-def application(peer: Peer[IndexerRequest], indexer_url: str) -> dict[str, Any]:
+def application(peer: Peer[IndexerRequest], indexer_url: str, level: str) -> dict[str, Any]:
     data = peer.data
     implementation, contract = _IMPLEMENTATIONS[data.manager]
     base_url = data.api_url.rstrip("/") + (data.base_path or "")
     return {
         "name": data.instance_name,
-        "syncLevel": "fullSync",
+        "syncLevel": level,
         "implementation": implementation,
         "configContract": contract,
         "fields": [
