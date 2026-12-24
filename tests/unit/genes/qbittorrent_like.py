@@ -62,10 +62,12 @@ class FakeQBittorrent:
     def run(self, container: str, command: Sequence[str], **_: Any) -> ExecResult:
         if command[0] != "curl":
             return ExecResult(code=0)
+        files = self._app.fakes.files
         form = {
-            a.split("=", 1)[0]: a.split("=", 1)[1]
-            for f, a in pairwise(command)
-            if "urlencode" in f
+            name: files.read(container, file) or ""
+            for flag, argument in pairwise(command)
+            if flag == "--data-urlencode"
+            for name, _, file in [argument.partition("@")]
         }
         path = urlsplit(command[-1]).path.removeprefix("/api/v2")
         self.posts.append((path, form))

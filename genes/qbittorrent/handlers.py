@@ -31,7 +31,7 @@ def qbittorrent_config(effect: QBittorrentConfig, files: Files, services: Servic
 
 
 def qbittorrent_setup(effect: QBittorrentSetup, http: Http, run: Exec, files: Files) -> bool:
-    send = _Sender(effect, run)
+    send = _Sender(effect, run, files)
     changed = False
 
     password = effect.password.get_secret_value()
@@ -68,19 +68,30 @@ def qbittorrent_setup(effect: QBittorrentSetup, http: Http, run: Exec, files: Fi
 class _Sender:
     """POSTs a form to qBittorrent from inside its container, which the HTTP port cannot send.
 
-    Requests from the container itself need no login.
+    Requests from the container itself need no login. The form goes in a file only root can
+    read, so the password never shows in the container's process list.
     """
 
-    def __init__(self, effect: QBittorrentSetup, run: Exec) -> None:
+    FORM = "/tmp/charmarr-form"
+
+    def __init__(self, effect: QBittorrentSetup, run: Exec, files: Files) -> None:
         self._effect = effect
         self._run = run
+        self._files = files
 
     def __call__(self, path: str, form: dict[str, Any], ok: tuple[int, ...] = ()) -> None:
+        container = self._effect.container
         command = ["curl", "-sS", "--max-time", "10", "-o", "/dev/null", "-w", "%{http_code}"]
         for name, value in form.items():
-            command += ["--data-urlencode", f"{name}={value}"]
+            file = f"{self.FORM}-{name}"
+            self._files.write(container, file, str(value), uid=0, gid=0, mode=0o600)
+            command += ["--data-urlencode", f"{name}@{file}"]
         command.append(f"{self._effect.api.url}{path}")
-        result = self._run.run(self._effect.container, command)
+        try:
+            result = self._run.run(container, command)
+        finally:
+            for name in form:
+                self._files.remove(container, f"{self.FORM}-{name}")
         status = int(result.stdout) if result.stdout.strip().isdigit() else 0
         if result.code != 0 or not (200 <= status < 300 or status in ok):
             raise EffectFailed(f"qBittorrent answered {status or 'nothing'} to {path}")

@@ -316,6 +316,8 @@ def test_credentials_rotate_in_place_while_qbittorrent_runs(qbit: QBittorrent) -
     # qBittorrent writes its own password back when it stops, so a running one is told.
     assert qbit.qbittorrent.password_changes == 1
     assert qbit.ctx.action_results == {"result": "Done"}
+    # Anyone in the pod can read a command line.
+    assert not [c for c in qbit.qbittorrent.curls if any(new in arg for arg in c)]
 
     qbit.reconcile(state)
     assert qbit.qbittorrent.password_changes == 1
