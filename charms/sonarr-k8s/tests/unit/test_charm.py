@@ -22,9 +22,6 @@ from conftest import (
 )
 from ops import testing
 
-# Today's charm does this differently, on purpose. Remove the mark once the new charm passes.
-CHANGE = pytest.mark.xfail(strict=True, reason="intended behaviour change, phase 4")
-
 INTERNAL_URL = f"http://sonarr.{MODEL}.svc.cluster.local:8989"
 
 
@@ -75,14 +72,20 @@ def test_config_belongs_to_the_storage_user(sonarr: Sonarr) -> None:
 def test_user_settings_in_config_xml_survive(sonarr: Sonarr) -> None:
     (sonarr.folders["config"] / "config.xml").write_text(
         "<Config>\n  <AuthenticationMethod>Forms</AuthenticationMethod>\n"
-        "  <ApiKey>old</ApiKey>\n  <LogLevel>debug</LogLevel>\n</Config>\n"
+        "  <ApiKey>old</ApiKey>\n  <Branch>develop</Branch>\n</Config>\n"
     )
 
     state = sonarr.reconcile(sonarr.state(storage()))
 
     assert sonarr.setting("AuthenticationMethod") == "Forms"
-    assert sonarr.setting("LogLevel") == "debug"
+    assert sonarr.setting("Branch") == "develop"
     assert sonarr.setting("ApiKey") == api_key(state)
+
+
+def test_log_level_follows_the_config(sonarr: Sonarr) -> None:
+    sonarr.reconcile(sonarr.state(storage(), config={"log-level": "debug"}))
+
+    assert sonarr.setting("LogLevel") == "debug"
 
 
 def test_exporter_reads_sonarr_with_the_key(sonarr: Sonarr) -> None:
@@ -210,7 +213,6 @@ def test_a_changed_client_is_updated_and_a_departed_one_removed(sonarr: Sonarr) 
     assert clients(sonarr)["qbittorrent"]["port"] == 9090
 
 
-@CHANGE
 def test_removing_the_last_client_removes_it_from_sonarr(sonarr: Sonarr) -> None:
     torrent, credentials = qbittorrent()
     state = sonarr.reconcile(sonarr.state(storage(), torrent, secrets={credentials}))
@@ -220,7 +222,6 @@ def test_removing_the_last_client_removes_it_from_sonarr(sonarr: Sonarr) -> None
     assert clients(sonarr) == {}
 
 
-@CHANGE
 def test_a_client_with_unreadable_data_is_kept(sonarr: Sonarr) -> None:
     torrent, credentials = qbittorrent()
     usenet, key = sabnzbd()
@@ -288,7 +289,6 @@ def test_standard_variant_syncs_no_profiles(sonarr: Sonarr) -> None:
     assert sonarr.commands("recyclarr") == []
 
 
-@CHANGE
 def test_trash_profiles_sync_once_a_day_not_every_hook(sonarr: Sonarr) -> None:
     write_template(sonarr, "web-2160p")
     state = sonarr.reconcile(sonarr.state(storage(), config={"variant": "4k"}))
@@ -440,7 +440,7 @@ def test_without_pebble_it_waits(sonarr: Sonarr) -> None:
         sonarr.state(storage(), containers=sonarr.containers(can_connect=False))
     )
 
-    assert state.unit_status == testing.WaitingStatus("Waiting for Pebble")
+    assert state.unit_status == testing.WaitingStatus("Waiting for container sonarr")
 
 
 def test_waits_for_sonarr_to_answer(sonarr: Sonarr) -> None:

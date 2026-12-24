@@ -8,12 +8,15 @@ the charm runs in its containers. Tests assert what the charm leaves behind.
 """
 
 import json
+import shutil
 import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import arrna.juju.ports
+import certifi
 import httpx
 import pytest
 from arrna.testing import FakeKube
@@ -22,6 +25,7 @@ from ops import testing
 
 from charm import SonarrCharm
 
+CHARM = Path(__file__).resolve().parents[2]
 APP = "sonarr"
 MODEL = "media"
 RECYCLARR_TEMPLATE = """sonarr:
@@ -55,28 +59,21 @@ class Sonarr:
         monkeypatch.setattr(time, "sleep", lambda _: None)
         self._kube_config(tmp_path, monkeypatch)
         self.processes = self._record_processes(monkeypatch)
-        self.ctx = testing.Context(SonarrCharm, app_name=APP)
+        # Kept between hooks, like the charm's folder on a real unit.
+        charm = tmp_path / "charm"
+        charm.mkdir()
+        shutil.copy(CHARM / "charmcraft.yaml", charm)
+        self.ctx = testing.Context(SonarrCharm, app_name=APP, charm_root=charm)
 
     def _kube_config(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        config = {
-            "apiVersion": "v1",
-            "kind": "Config",
-            "clusters": [
-                {
-                    "name": "c",
-                    "cluster": {"server": "https://kube.test", "insecure-skip-tls-verify": True},
-                }
-            ],
-            "users": [{"name": "u", "user": {"token": "token"}}],
-            "contexts": [
-                {"name": "x", "context": {"cluster": "c", "user": "u", "namespace": MODEL}}
-            ],
-            "current-context": "x",
-        }
-        path = tmp_path / "kubeconfig"
-        path.write_text(json.dumps(config))
-        monkeypatch.setenv("KUBECONFIG", str(path))
-        monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
+        """A service account like the one Kubernetes mounts into the charm container."""
+        account = tmp_path / "serviceaccount"
+        account.mkdir()
+        (account / "token").write_text("token")
+        shutil.copy(certifi.where(), account / "ca.crt")
+        monkeypatch.setattr(arrna.juju.ports, "SERVICE_ACCOUNT", account)
+        monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "kube.test")
+        monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
 
     def _record_processes(self, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         """Background processes are recorded, not started."""
@@ -120,6 +117,7 @@ class Sonarr:
             "containers": self.containers(),
             "relations": set(relations),
             "model": testing.Model(name=MODEL),
+            "storages": {testing.Storage("config")},
         }
         return testing.State(**{**defaults, **changes})
 
@@ -127,7 +125,13 @@ class Sonarr:
         return self.ctx.run(event, state)
 
     def reconcile(self, state: testing.State) -> testing.State:
-        return self.run(self.ctx.on.config_changed(), state)
+        """Run a hook. If it changed the pod, Kubernetes restarts it and Juju runs another."""
+        for _ in range(3):
+            state = self.run(self.ctx.on.config_changed(), state)
+            if self.kube.pod_is_current():
+                return state
+            self.kube.restart_pod()
+        raise AssertionError("The pod changes on every hook")
 
     # --- what the charm left behind
 

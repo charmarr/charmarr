@@ -218,8 +218,6 @@ module "sonarr" {
   constraints      = var.sonarr.constraints
   revision         = var.sonarr.revision
   config           = var.sonarr.config
-  ingress_port     = var.sonarr.ingress_port
-  ingress_path     = var.sonarr.ingress_path
   api_key_rotation = "monthly"
 }
 

@@ -258,8 +258,6 @@ module "sonarr_hd" {
   revision         = var.sonarr_hd.revision
   config           = var.sonarr_hd.config
   variant          = "standard"
-  ingress_port     = var.sonarr_hd.ingress_port
-  ingress_path     = var.sonarr_hd.ingress_path
   trash_profiles   = var.sonarr_hd.trash_profiles
   api_key_rotation = "monthly"
 }
@@ -274,8 +272,6 @@ module "sonarr_uhd" {
   revision         = var.sonarr_uhd.revision
   config           = var.sonarr_uhd.config
   variant          = "4k"
-  ingress_port     = var.sonarr_uhd.ingress_port
-  ingress_path     = var.sonarr_uhd.ingress_path
   trash_profiles   = var.sonarr_uhd.trash_profiles
   api_key_rotation = "monthly"
 }
@@ -290,8 +286,6 @@ module "sonarr_anime" {
   revision         = var.sonarr_anime.revision
   config           = var.sonarr_anime.config
   variant          = "anime"
-  ingress_port     = var.sonarr_anime.ingress_port
-  ingress_path     = var.sonarr_anime.ingress_path
   trash_profiles   = var.sonarr_anime.trash_profiles
   api_key_rotation = "monthly"
 }
