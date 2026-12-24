@@ -74,6 +74,37 @@ def test_without_storage_nothing_runs() -> None:
     assert not any(plan["services"] for plan in radarr.fakes.services.plans.values())
 
 
+def _shared(radarr: Radarr) -> tuple[list[str], list[str], object]:
+    pod = radarr.fakes.kube.objects["StatefulSet", "radarr"]["spec"]["template"]["spec"]
+    volumes = [v["name"] for v in pod.get("volumes") or []]
+    (container,) = [c for c in pod["containers"] if c["name"] == "radarr"]
+    mounts = [m["mountPath"] for m in container.get("volumeMounts") or []]
+    return volumes, mounts, pod.get("securityContext")
+
+
+def test_without_the_relation_the_storage_leaves_the_pod(radarr: Radarr) -> None:
+    radarr.settle()
+    radarr.unrelate("media-storage", "storage")
+
+    report = radarr.settle()
+
+    volumes, mounts, context = _shared(radarr)
+    assert "charmarr-shared-data" not in volumes
+    assert "/data" not in mounts
+    assert context is None
+    assert report.blocked == ("Waiting for media-storage relation",)
+
+
+def test_a_new_mount_path_replaces_the_old_one(radarr: Radarr) -> None:
+    radarr.settle()
+    radarr.relate("media-storage", "storage", {"pvc_name": "shared", "mount_path": "/media"})
+
+    radarr.settle()
+
+    _, mounts, _ = _shared(radarr)
+    assert "/media" in mounts and "/data" not in mounts
+
+
 def test_other_units_only_tell_kubernetes_when_the_app_is_ready() -> None:
     radarr = Radarr(leader=False)
 

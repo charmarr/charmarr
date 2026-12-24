@@ -1,40 +1,62 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-from arrna import Desired, Peers, Unknown
+from arrna import Absent, Blocked, Desired, Peers, Unknown
+from arrna.contract import AnyEffect
 from arrna.effects import PodPart
-from genes.storage_client.facts import MediaStorageData, RunAs, SharedStorage
+from genes.storage_client.facts import MediaStorageData, Mounted, RunAs
 
 VOLUME = "charmarr-shared-data"
+UNRELATED = "Waiting for media-storage relation"
 
 
-def _provider(peers: Peers[MediaStorageData]) -> MediaStorageData | None:
-    return peers.ready[0].data if peers.ready else None
-
-
-def run_as(peers: Peers[MediaStorageData]) -> RunAs | Unknown:
-    data = _provider(peers)
-    if data is None:
+def _provider(peers: Peers[MediaStorageData]) -> MediaStorageData | Blocked | Unknown:
+    if peers.ready:
+        return peers.ready[0].data
+    if peers.pending:
         return Unknown(reason="Waiting for media-storage data")
+    return Blocked(reason=UNRELATED)
+
+
+def run_as(peers: Peers[MediaStorageData]) -> RunAs | Blocked | Unknown:
+    data = _provider(peers)
+    if isinstance(data, Blocked | Unknown):
+        return data
     return RunAs(uid=data.puid, gid=data.pgid)
 
 
-def shared_storage(peers: Peers[MediaStorageData]) -> SharedStorage | Unknown:
-    data = _provider(peers)
-    if data is None:
-        return Unknown(reason="Waiting for media-storage data")
-    return SharedStorage(pvc=data.pvc_name, mount_path=data.mount_path)
-
-
-def mount(containers: tuple[str, ...], storage: SharedStorage, run: RunAs) -> Desired:
-    mounts = (
-        PodPart(kind="mount", target=name, name=storage.mount_path, value={"name": VOLUME})
+def _unmount(containers: tuple[str, ...], paths: tuple[str, ...]) -> list[AnyEffect]:
+    return [
+        Absent(effect=PodPart(kind="mount", target=name, name=path))
         for name in containers
-    )
+        for path in paths
+    ]
+
+
+def mount(containers: tuple[str, ...], peers: Peers[MediaStorageData], now: Mounted) -> Desired:
+    """Mount the shared storage, or take it out of the pod once the relation is gone."""
+    data = _provider(peers)
+    if isinstance(data, Unknown):
+        # Related, but its data cannot be read yet: leave the pod as it is.
+        return Desired()
+    if isinstance(data, Blocked):
+        return Desired.of(
+            *_unmount(containers, now.paths),
+            Absent(effect=PodPart(kind="volume", name=VOLUME)),
+            Absent(effect=PodPart(kind="pod-field", name="securityContext")),
+            status=data,
+        )
+    moved = tuple(p for p in now.paths if p != data.mount_path)
     return Desired.of(
         PodPart(
-            kind="volume", name=VOLUME, value={"persistentVolumeClaim": {"claimName": storage.pvc}}
+            kind="volume",
+            name=VOLUME,
+            value={"persistentVolumeClaim": {"claimName": data.pvc_name}},
         ),
-        *mounts,
-        PodPart(kind="pod-field", name="securityContext", value={"fsGroup": run.gid}),
+        *(
+            PodPart(kind="mount", target=name, name=data.mount_path, value={"name": VOLUME})
+            for name in containers
+        ),
+        *_unmount(containers, moved),
+        PodPart(kind="pod-field", name="securityContext", value={"fsGroup": data.pgid}),
     )
