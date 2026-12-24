@@ -19,6 +19,7 @@ import arrna.juju.ports
 import certifi
 import httpx
 import pytest
+from arrna.juju.ports import PebbleFiles
 from arrna.testing import FakeKube
 from fakes import FakeProwlarr, KubeApi, Network
 from ops import testing
@@ -54,6 +55,7 @@ class Prowlarr:
         monkeypatch.setattr(time, "sleep", lambda _: None)
         self._kube_config(tmp_path, monkeypatch)
         self.processes = self._record_processes(monkeypatch)
+        self._fake_chown(monkeypatch)
         # Kept between hooks, like the charm's folder on a real unit.
         charm = tmp_path / "charm"
         charm.mkdir()
@@ -83,6 +85,34 @@ class Prowlarr:
 
         monkeypatch.setattr(subprocess, "Popen", Recorded)
         return started
+
+    @staticmethod
+    def _fake_chown(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Make chown work in tests by tracking ownership in memory.
+
+        The ops testing framework reads real file ownership via stat(), but the
+        faked chown exec does not change the filesystem.  This causes EnsureOwner
+        to fire on every pass, blocking the API phase.  Tracking ownership here
+        lets the engine settle.
+        """
+        owners: dict[tuple[str, str], tuple[int, int]] = {}
+        real_owner = PebbleFiles.owner
+        real_set_owner = PebbleFiles.set_owner
+
+        def fake_owner(self: PebbleFiles, container: str, path: str) -> tuple[int, int] | None:
+            recorded = owners.get((container, path))
+            if recorded is not None:
+                return recorded
+            return real_owner(self, container, path)
+
+        def fake_set_owner(
+            self: PebbleFiles, container: str, path: str, *, uid: int, gid: int
+        ) -> None:
+            owners[(container, path)] = (uid, gid)
+            real_set_owner(self, container, path, uid=uid, gid=gid)
+
+        monkeypatch.setattr(PebbleFiles, "owner", fake_owner)
+        monkeypatch.setattr(PebbleFiles, "set_owner", fake_set_owner)
 
     # --- Juju's side
 
