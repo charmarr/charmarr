@@ -48,15 +48,11 @@ parts:
     build-snaps: [astral-uv]
 
 charm-libs:
-  - lib: istio_beacon_k8s.service_mesh
-    version: "0"
   - lib: prometheus_k8s.prometheus_scrape
     version: "0"
   - lib: grafana_k8s.grafana_dashboard
     version: "0"
   - lib: grafana_k8s.grafana_source
-    version: "0"
-  - lib: istio_ingress_k8s.istio_ingress_route
     version: "0"
   - lib: loki_k8s.loki_push_api
     version: "1"
@@ -64,10 +60,6 @@ charm-libs:
     version: "0"
 
 provides:
-  provide-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Access cross-model applications via service mesh.
   metrics-endpoint:
     interface: prometheus_scrape
     optional: true
@@ -95,10 +87,6 @@ provides:
       alerts from these specs.
 
 requires:
-  require-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Allow cross-model access via service mesh.
   crowsnest:
     interface: crowsnest
     optional: true
@@ -107,11 +95,6 @@ requires:
       provider's `topology_url` from the relation, polls it, and aggregates
       the result into the fleet relation graph served via the
       `nodegraph-api` Grafana plugin.
-  service-mesh:
-    interface: service_mesh
-    limit: 1
-    optional: true
-    description: Subscribe this charm into a service mesh for policy-driven traffic management.
   logging:
     interface: loki_push_api
     limit: 1
@@ -122,15 +105,6 @@ requires:
     limit: 1
     optional: true
     description: Charm hook execution traces to Tempo via ops[tracing].
-  istio-ingress-route:
-    interface: istio_ingress_route
-    limit: 1
-    optional: true
-    description: |
-      External ingress for the charm's HTTP-facing endpoints. When wired,
-      the published external host is reused by outbound integrations
-      (e.g. `grafana-source`) so consumers reach this charm via the
-      ingress rather than the in-cluster Service FQDN.
   ingress:
     interface: ingress
     limit: 1

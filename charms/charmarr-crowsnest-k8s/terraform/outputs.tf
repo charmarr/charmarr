@@ -11,7 +11,6 @@ output "model_uuid" {
 output "provides" {
   description = "Map of provided endpoints for integration"
   value = {
-    provide_cmr_mesh  = "provide-cmr-mesh"
     metrics_endpoint  = "metrics-endpoint"
     grafana_dashboard = "grafana-dashboard"
     grafana_source    = "grafana-source"
@@ -22,11 +21,9 @@ output "provides" {
 output "requires" {
   description = "Map of required endpoints for integration"
   value = {
-    require_cmr_mesh    = "require-cmr-mesh"
-    crowsnest           = "crowsnest"
-    service_mesh        = "service-mesh"
-    logging             = "logging"
-    charm_tracing       = "charm-tracing"
-    istio_ingress_route = "istio-ingress-route"
+    crowsnest     = "crowsnest"
+    ingress       = "ingress"
+    logging       = "logging"
+    charm_tracing = "charm-tracing"
   }
 }
