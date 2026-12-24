@@ -8,6 +8,7 @@ the charm runs in its containers. Tests assert what the charm leaves behind.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import time
@@ -160,7 +161,13 @@ def sonarr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Sonarr]:
 # --- relations
 
 
-def storage(pvc: str = "charmarr-shared", puid: int = 1000, pgid: int = 1000) -> testing.Relation:
+def storage(
+    pvc: str = "charmarr-shared", puid: int | None = None, pgid: int | None = None
+) -> testing.Relation:
+    # Pebble reports the real owner of the test's folders, and chown is faked, so the
+    # storage user is whoever runs the tests. Otherwise /config never looks owned.
+    puid = os.getuid() if puid is None else puid
+    pgid = os.getgid() if pgid is None else pgid
     data = {"pvc_name": pvc, "mount_path": "/data", "puid": puid, "pgid": pgid}
     return testing.Relation(
         "media-storage", remote_app_name="storage", remote_app_data={"config": json.dumps(data)}
