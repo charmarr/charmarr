@@ -15,6 +15,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import arrna.juju.ports
+import certifi
 import httpx
 import pytest
 from arrna.testing import FakeKube
@@ -22,7 +24,6 @@ from fakes import FakeProwlarr, KubeApi, Network
 from ops import testing
 
 from charm import ProwlarrCharm
-from charmarr_lib.core import CharmarrTopology
 
 CHARM = Path(__file__).resolve().parents[2]
 APP = "prowlarr"
@@ -52,9 +53,6 @@ class Prowlarr:
         # Retries back off with real sleeps.
         monkeypatch.setattr(time, "sleep", lambda _: None)
         self._kube_config(tmp_path, monkeypatch)
-        # Today's charm keeps its metrics server's files in /tmp, shared by every test.
-        for name in ("PID_FILE", "METRICS_FILE", "SERVER_SCRIPT"):
-            monkeypatch.setattr(CharmarrTopology, name, tmp_path / name.lower())
         self.processes = self._record_processes(monkeypatch)
         # Kept between hooks, like the charm's folder on a real unit.
         charm = tmp_path / "charm"
@@ -63,25 +61,14 @@ class Prowlarr:
         self.ctx = testing.Context(ProwlarrCharm, app_name=APP, charm_root=charm)
 
     def _kube_config(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        config = {
-            "apiVersion": "v1",
-            "kind": "Config",
-            "clusters": [
-                {
-                    "name": "c",
-                    "cluster": {"server": "https://kube.test", "insecure-skip-tls-verify": True},
-                }
-            ],
-            "users": [{"name": "u", "user": {"token": "token"}}],
-            "contexts": [
-                {"name": "x", "context": {"cluster": "c", "user": "u", "namespace": MODEL}}
-            ],
-            "current-context": "x",
-        }
-        path = tmp_path / "kubeconfig"
-        path.write_text(json.dumps(config))
-        monkeypatch.setenv("KUBECONFIG", str(path))
-        monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
+        """A service account like the one Kubernetes mounts into the charm container."""
+        account = tmp_path / "serviceaccount"
+        account.mkdir()
+        (account / "token").write_text("token")
+        shutil.copy(certifi.where(), account / "ca.crt")
+        monkeypatch.setattr(arrna.juju.ports, "SERVICE_ACCOUNT", account)
+        monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "kube.test")
+        monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
 
     def _record_processes(self, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
         """Background processes are recorded, not started."""

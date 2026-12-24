@@ -3,11 +3,11 @@
 
 """What Prowlarr, the cluster and Juju look like after a hook."""
 
+import os
 from dataclasses import replace
 from typing import Any
 
 import ops
-import pytest
 from conftest import (
     MODEL,
     Prowlarr,
@@ -67,10 +67,13 @@ def test_the_user_exists_in_the_image(prowlarr: Prowlarr) -> None:
     assert ":1000:" in (prowlarr.folders["etc"] / "group").read_text()
 
 
-def test_config_belongs_to_the_app_user(prowlarr: Prowlarr) -> None:
+def test_config_is_handed_to_the_app_user_only_if_it_is_not_theirs(prowlarr: Prowlarr) -> None:
+    # Pebble reports the real owner of the test's folders, and chown is faked.
+    theirs = (os.getuid(), os.getgid()) == (1000, 1000)
+
     prowlarr.reconcile(prowlarr.state())
 
-    assert ["chown", "-R", "1000:1000", "/config"] in prowlarr.commands("prowlarr")
+    assert (["chown", "-R", "1000:1000", "/config"] in prowlarr.commands("prowlarr")) != theirs
 
 
 def test_user_settings_in_config_xml_survive(prowlarr: Prowlarr) -> None:
@@ -86,10 +89,6 @@ def test_user_settings_in_config_xml_survive(prowlarr: Prowlarr) -> None:
     assert prowlarr.setting("ApiKey") == api_key(state)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Today's charm reads log-level and does nothing with it. Radarr's port did the same.",
-)
 def test_log_level_follows_the_config(prowlarr: Prowlarr) -> None:
     prowlarr.reconcile(prowlarr.state(config={"log-level": "debug"}))
 
@@ -121,10 +120,6 @@ def test_second_hook_restarts_nothing_and_changes_nothing_in_prowlarr(prowlarr: 
     assert prowlarr.prowlarr.writes == writes
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Prowlarr masks stored keys, so today's charm rewrites every application and the proxy on every hook",
-)
 def test_second_hook_writes_nothing_to_applications_and_the_proxy(prowlarr: Prowlarr) -> None:
     relation, secret = radarr()
     state = prowlarr.reconcile(prowlarr.state(relation, flaresolverr(), secrets={secret}))
@@ -213,6 +208,16 @@ def test_related_media_managers_become_applications(prowlarr: Prowlarr) -> None:
     )
 
 
+def test_sync_level_follows_the_config(prowlarr: Prowlarr) -> None:
+    movies, movie_key = radarr()
+
+    prowlarr.reconcile(
+        prowlarr.state(movies, secrets={movie_key}, config={"sync-level": "add-remove-only"})
+    )
+
+    assert applications(prowlarr)["radarr"]["syncLevel"] == "addOnly"
+
+
 def test_a_changed_application_is_updated_and_a_departed_one_removed(prowlarr: Prowlarr) -> None:
     movies, movie_key = radarr()
     shows, show_key = sonarr()
@@ -226,10 +231,6 @@ def test_a_changed_application_is_updated_and_a_departed_one_removed(prowlarr: P
     assert applications(prowlarr)["radarr"]["apiKey"] == "rotated"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Today's charm returns early without relations, so the last application stays",
-)
 def test_removing_the_last_application_removes_it_from_prowlarr(prowlarr: Prowlarr) -> None:
     movies, movie_key = radarr()
     state = prowlarr.reconcile(prowlarr.state(movies, secrets={movie_key}))
@@ -239,9 +240,6 @@ def test_removing_the_last_application_removes_it_from_prowlarr(prowlarr: Prowla
     assert applications(prowlarr) == {}
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Today's charm deletes the application of a peer whose data it cannot read"
-)
 def test_an_application_with_unreadable_data_is_kept(prowlarr: Prowlarr) -> None:
     movies, movie_key = radarr()
     shows, show_key = sonarr()
@@ -307,7 +305,6 @@ def test_a_refused_update_recreates_the_proxy(prowlarr: Prowlarr) -> None:
     assert list(prowlarr.prowlarr.proxies) != before
 
 
-@pytest.mark.xfail(strict=True, reason="Today's charm asks three times before it recreates")
 def test_a_refused_update_is_tried_once(prowlarr: Prowlarr) -> None:
     relation = flaresolverr()
     state = prowlarr.reconcile(prowlarr.state(relation))
@@ -452,7 +449,7 @@ def test_scaling_blocks_the_other_units(prowlarr: Prowlarr) -> None:
 def test_without_pebble_it_waits(prowlarr: Prowlarr) -> None:
     state = prowlarr.reconcile(prowlarr.state(containers=prowlarr.containers(can_connect=False)))
 
-    assert state.unit_status == testing.WaitingStatus("Waiting for Pebble")
+    assert state.unit_status == testing.WaitingStatus("Waiting for container prowlarr")
 
 
 def test_waits_for_prowlarr_to_answer(prowlarr: Prowlarr) -> None:

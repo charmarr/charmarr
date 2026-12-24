@@ -18,7 +18,7 @@ def test_rotate_api_key(prowlarr: Prowlarr) -> None:
 
     assert api_key(state) != old
     assert prowlarr.setting("ApiKey") == api_key(state)
-    assert prowlarr.ctx.action_results == {"result": "API key rotated successfully"}
+    assert prowlarr.ctx.action_results == {"result": "Done"}
 
 
 def test_rotate_api_key_pushes_the_new_key_to_the_apps(prowlarr: Prowlarr) -> None:
@@ -37,10 +37,6 @@ def test_rotate_api_key_needs_the_leader(prowlarr: Prowlarr) -> None:
         prowlarr.run(prowlarr.ctx.on.action("rotate-api-key"), prowlarr.state(leader=False))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Today's action fails without Pebble. Now the secret rotates and the file follows",
-)
 def test_rotate_api_key_without_pebble_writes_the_key_later(prowlarr: Prowlarr) -> None:
     state = prowlarr.reconcile(prowlarr.state())
     old = api_key(state)
@@ -64,7 +60,7 @@ def test_sync_indexers_applies_the_applications_and_forces_a_sync(prowlarr: Prow
 
     assert [a["name"] for a in prowlarr.prowlarr.applications.values()] == ["radarr"]
     assert prowlarr.prowlarr.forced_syncs == synced + 1
-    assert prowlarr.ctx.action_results == {"result": "Indexer sync triggered"}
+    assert prowlarr.ctx.action_results == {"result": "Done"}
 
 
 def test_sync_indexers_needs_the_leader(prowlarr: Prowlarr) -> None:
@@ -72,6 +68,11 @@ def test_sync_indexers_needs_the_leader(prowlarr: Prowlarr) -> None:
         prowlarr.run(prowlarr.ctx.on.action("sync-indexers"), prowlarr.state(leader=False))
 
 
-def test_sync_indexers_without_a_key_fails(prowlarr: Prowlarr) -> None:
-    with pytest.raises(testing.ActionFailed, match="No API key"):
-        prowlarr.run(prowlarr.ctx.on.action("sync-indexers"), prowlarr.state())
+def test_sync_indexers_before_prowlarr_runs_says_when(prowlarr: Prowlarr) -> None:
+    prowlarr.prowlarr.up = False
+
+    prowlarr.run(prowlarr.ctx.on.action("sync-indexers"), prowlarr.state())
+
+    assert prowlarr.ctx.action_results == {
+        "result": "Will run as soon as possible: Waiting for workload; Waiting for the pod to restart"
+    }
