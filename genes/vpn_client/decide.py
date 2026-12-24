@@ -5,7 +5,7 @@ import hashlib
 
 from arrna import Absent, Blocked, Desired, Identity, Peers, Waiting
 from arrna.contract import AnyEffect
-from arrna.effects import KubeObject, PodPart, Publish
+from arrna.effects import KubeObject, Metrics, MetricSample, PodPart, Publish
 from genes.vpn_client import kill_switch
 from genes.vpn_client.facts import EgressAllowed, EgressSettings, KillSwitchState
 from genes.vpn_gateway.facts import VpnGatewayData, VpnGatewayRequest
@@ -191,3 +191,19 @@ def egress(peers: Peers[VpnGatewayData], settings: EgressSettings) -> EgressAllo
     if settings.unsafe_mode:
         return EgressAllowed(through_vpn=False)
     return Blocked(reason=UNPROTECTED)
+
+
+def unsafe_mode_gauge(settings: EgressSettings) -> Desired:
+    """Lets crowsnest alert when `unsafe-mode` is on and no gateway is related."""
+    return Desired.of(
+        Metrics(
+            name="charmarr_unsafe_mode_enabled",
+            help=(
+                "1 when the download client is configured to accept traffic "
+                "without a vpn-gateway relation (config: unsafe-mode=true), "
+                'else 0. Combine with charmarr_relation_bound{relation="vpn-gateway"} '
+                "to detect torrent traffic outside the tunnel."
+            ),
+            samples=(MetricSample(value=1 if settings.unsafe_mode else 0),),
+        )
+    )

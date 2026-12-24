@@ -14,7 +14,7 @@ run. Only `unsafe-mode` takes them away.
 
 from arrna import Desired, Gene, Identity, Need, Peers
 from genes.vpn_client import observe
-from genes.vpn_client.decide import ENDPOINT, egress, guarded_route, route
+from genes.vpn_client.decide import ENDPOINT, egress, guarded_route, route, unsafe_mode_gauge
 from genes.vpn_client.facts import EgressAllowed, KillSwitchState
 from genes.vpn_gateway.facts import VpnGatewayData
 
@@ -50,3 +50,6 @@ def gene(*, kill_switch: bool = False, required: bool = False) -> Gene:
 
 
 GENE = gene()
+
+# On every unit, like the relation metrics it is read with.
+UNSAFE_MODE_GAUGE = Gene(name="vpn_unsafe_mode", decide=unsafe_mode_gauge, every_unit=True)

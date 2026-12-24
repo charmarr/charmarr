@@ -12,13 +12,18 @@ from genes.ingress.facts import IngressUrl
 ENDPOINT = "ingress"
 
 
-def gene(*, port: int) -> Gene:
+def gene(*, port: int, strip_prefix: bool = False) -> Gene:
+    """With `strip_prefix`, the ingress removes its path before the request reaches the app,
+    for an app that serves at its root."""
+
     def create(charm: Any) -> Any:
         from charms.traefik_k8s.v2.ingress import (  # pyright: ignore[reportMissingImports]
             IngressPerAppRequirer,
         )
 
-        return IngressPerAppRequirer(charm, relation_name=ENDPOINT, port=port)
+        return IngressPerAppRequirer(
+            charm, relation_name=ENDPOINT, port=port, strip_prefix=strip_prefix
+        )
 
     return Gene(
         name="ingress",
