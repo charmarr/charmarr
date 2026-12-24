@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from arrna import Settings
 from arrna.contract import Phase
 from arrna.effects import Effect
 from genes.arr_app.facts import ArrApi
@@ -28,6 +29,11 @@ class IndexerOffer(BaseModel):
     api_key_secret_id: str
     indexer: Literal["prowlarr"] = "prowlarr"
     base_path: str | None = None
+
+
+class ApplicationsSettings(Settings):
+    sync_level: Literal["full-sync", "add-remove-only", "disabled"] = "full-sync"
+    """What Prowlarr does with the indexers it pushes: everything, only adding and removing, or nothing."""
 
 
 class Applications(Effect):

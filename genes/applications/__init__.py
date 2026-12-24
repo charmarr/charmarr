@@ -8,7 +8,12 @@ A new API key makes Prowlarr push every indexer again, because it stores its own
 
 from arrna import Action, Desired, Gene, Identity, Need, Peers
 from genes.applications import decide
-from genes.applications.facts import Applications, IndexerRequest, SyncIndexers
+from genes.applications.facts import (
+    Applications,
+    ApplicationsSettings,
+    IndexerRequest,
+    SyncIndexers,
+)
 from genes.applications.handlers import applications, sync_indexers
 from genes.arr_app.facts import ArrApi, ArrApiKey
 from genes.ingress.facts import UrlBase
@@ -21,8 +26,10 @@ def gene(*, port: int, api_key: str) -> Gene:
     def offer(me: Identity, base: UrlBase, key: ArrApiKey) -> Desired:
         return decide.offer(port, api_key, me, base)
 
-    def connect(me: Identity, peers: Peers[IndexerRequest], api: ArrApi) -> Desired:
-        return decide.applications(port, me, peers, api)
+    def connect(
+        me: Identity, peers: Peers[IndexerRequest], settings: ApplicationsSettings, api: ArrApi
+    ) -> Desired:
+        return decide.applications(port, me, peers, settings, api)
 
     return Gene(
         name="applications",

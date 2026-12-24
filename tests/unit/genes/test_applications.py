@@ -5,6 +5,8 @@ from typing import Any
 
 from prowlarr_like import Prowlarr
 
+from genes.applications.facts import ApplicationsSettings
+
 RADARR = {
     "api_url": "http://radarr.media.svc.cluster.local:7878",
     "api_key_secret_id": "secret:radarr",
@@ -160,3 +162,16 @@ def test_the_push_is_not_done_if_the_applications_failed(prowlarr: Prowlarr) -> 
     prowlarr.settle()
     assert prowlarr.api.forced_syncs == syncs + 1
     assert fields(prowlarr)["radarr"]["baseUrl"].endswith(":7878/movies")
+
+
+def test_sync_level_follows_the_option(prowlarr: Prowlarr) -> None:
+    prowlarr.app.settings[ApplicationsSettings] = ApplicationsSettings(
+        sync_level="add-remove-only"
+    )
+
+    with_managers(prowlarr, RADARR)
+    assert [a["syncLevel"] for a in prowlarr.api.applications.values()] == ["addOnly"]
+
+    prowlarr.app.settings[ApplicationsSettings] = ApplicationsSettings(sync_level="disabled")
+    prowlarr.settle()
+    assert [a["syncLevel"] for a in prowlarr.api.applications.values()] == ["disabled"]
