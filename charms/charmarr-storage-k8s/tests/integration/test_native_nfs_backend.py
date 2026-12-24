@@ -3,17 +3,16 @@
 
 """A native NFS backend: a PV for an NFS share, and a PVC bound to it.
 
-The NFS server is the multimeter's. Mounting NFS needs the host's NFS client.
+The NFS server runs in the model, from `nfs-server.yaml`. Mounting NFS needs the host's NFS
+client.
 """
 
 import shutil
-from collections.abc import Iterator
 
 import jubilant
 import pytest
 
 from tests.integration.helpers import (
-    METER,
     OWNER,
     STORAGE,
     VOLUME,
@@ -25,26 +24,24 @@ from tests.integration.helpers import (
     deploy_storage,
     mounts,
     relate,
-    settle,
+    start_nfs_server,
     unrelate,
     volume,
 )
 
 
 @pytest.fixture(scope="module")
-def config(juju: jubilant.Juju) -> Iterator[dict[str, str]]:
+def config(juju: jubilant.Juju) -> dict[str, str]:
     if not shutil.which("mount.nfs"):
         pytest.skip("the host has no NFS client (nfs-common)")
-    settle(juju)
-    server = juju.run(f"{METER}/0", "deploy-nfs-server").results["nfs-server-ip"]
-    yield {
+    server = start_nfs_server(juju)
+    return {
         "backend-type": "native-nfs",
         "nfs-server": server,
         "nfs-path": "/",
         "size": "1Gi",
         **OWNER,
     }
-    juju.run(f"{METER}/0", "cleanup-nfs-server")
 
 
 @pytest.fixture(scope="module", autouse=True)

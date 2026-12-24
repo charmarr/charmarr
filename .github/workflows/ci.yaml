@@ -67,7 +67,9 @@ jobs:
             echo "multimeter=true" >> "$GITHUB_OUTPUT"
           fi
 
+          # Storage's suites deploy the storage probe as the app that mounts the volume.
           if { echo "$changed" | grep "^charms/charmarr-storage-k8s/" | grep -qv "^charms/charmarr-storage-k8s/terraform/"; } || shared_changed charms/charmarr-storage-k8s \
+            || echo "$changed" | grep -q "^tests/charms/storage-probe/" || shared_changed tests/charms/storage-probe \
             || echo "$changed" | grep -q "^\.github/workflows/_storage-k8s-"; then
             echo "storage=true" >> "$GITHUB_OUTPUT"
           fi

@@ -3,7 +3,8 @@
 
 """Commands into the model for storage's tests, and checks every backend shares.
 
-Kubernetes objects are read with kubectl. The multimeter is the app that mounts the volume.
+Kubernetes objects are read with kubectl. The app that mounts the volume is the probe
+(`tests/charms/storage-probe`), a pod that only waits, for tests to look in.
 """
 
 import functools
@@ -20,15 +21,19 @@ import jubilant
 CHARM_DIR = Path(__file__).resolve().parents[2]
 ROOT = CHARM_DIR.parents[1]
 STORAGE = "charmarr-storage"
-METER = "charmarr-multimeter"
+PROBE = "probe"
+PROBE_IMAGE = "ghcr.io/angelnu/pod-gateway:v1.13.0"
+NFS_SERVER = Path(__file__).with_name("nfs-server.yaml")
 CLAIM = "charmarr-shared-media"
 VOLUME = "charmarr-shared-media-pv"
 OWNER = {"puid": "1000", "pgid": "1000"}
 
 
-def settle(
-    juju: jubilant.Juju, ready: Callable[[jubilant.Status], bool] = jubilant.all_active
-) -> None:
+def storage_active(s: jubilant.Status) -> bool:
+    return s.apps[STORAGE].app_status.current == "active"
+
+
+def settle(juju: jubilant.Juju, ready: Callable[[jubilant.Status], bool] = storage_active) -> None:
     """Apps ready and quiet. On failure, what the agents logged, as CI keeps nothing else."""
     try:
         juju.wait(
@@ -52,9 +57,19 @@ def ensure_model(juju: jubilant.Juju) -> None:
         juju.add_model(juju.model or "")
 
 
-def deploy_meter(juju: jubilant.Juju) -> None:
-    channel = os.environ.get("CHARMARR_MULTIMETER_CHANNEL", "latest/edge")
-    juju.deploy("charmarr-multimeter-k8s", app=METER, channel=channel, trust=True)
+def deploy_probe(juju: jubilant.Juju) -> None:
+    juju.deploy(str(probe()), app=PROBE, trust=True, resources={"probe-image": PROBE_IMAGE})
+
+
+def start_nfs_server(juju: jubilant.Juju) -> str:
+    """An NFS server in the model, as in `nfs-server.yaml`. Its service address."""
+    applied = kubectl(juju, "apply", "-f", str(NFS_SERVER))
+    assert applied.returncode == 0, applied.stderr
+    ready = kubectl(juju, "rollout", "status", "deploy/nfs-server", "--timeout=300s")
+    assert ready.returncode == 0, ready.stderr
+    service = kube(juju, "get", "service", "nfs-server")
+    assert service, "no nfs-server service"
+    return service["spec"]["clusterIP"]
 
 
 def deploy_storage(juju: jubilant.Juju, config: dict[str, str]) -> None:
@@ -67,14 +82,15 @@ def remove_storage(juju: jubilant.Juju) -> None:
     juju.wait(lambda s: STORAGE not in s.apps, timeout=300)
 
 
+def kubectl(juju: jubilant.Juju, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["kubectl", "-n", juju.model or "", *args], capture_output=True, text=True, timeout=330
+    )
+
+
 def kube(juju: jubilant.Juju, *args: str) -> dict[str, Any] | None:
     """The object as JSON, or None if Kubernetes has none."""
-    done = subprocess.run(
-        ["kubectl", "-n", juju.model or "", *args, "-o", "json"],
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    done = kubectl(juju, *args, "-o", "json")
     if "NotFound" in done.stderr:
         return None
     assert done.returncode == 0, done.stderr
@@ -94,13 +110,15 @@ def volume(juju: jubilant.Juju) -> dict[str, Any]:
 
 
 def mounts(juju: jubilant.Juju) -> list[str]:
-    """What the multimeter's workload container has mounted, from its /proc/mounts."""
-    return juju.run(f"{METER}/0", "get-mounts").results["mounts"].split(",")
+    """What the probe's container has mounted, from its /proc/mounts."""
+    done = kubectl(juju, "exec", f"{PROBE}-0", "-c", PROBE, "--", "cat", "/proc/mounts")
+    assert done.returncode == 0, done.stderr
+    return [line.split()[1] for line in done.stdout.splitlines() if line]
 
 
 def published(juju: jubilant.Juju) -> dict[str, Any]:
-    """What storage published on media-storage, as the multimeter sees it."""
-    unit = f"{METER}/0"
+    """What storage published on media-storage, as the probe sees it."""
+    unit = f"{PROBE}/0"
     shown = json.loads(juju.cli("show-unit", unit, "--format=json"))
     for relation in shown[unit].get("relation-info", []):
         if relation.get("endpoint") == "media-storage":
@@ -109,13 +127,23 @@ def published(juju: jubilant.Juju) -> dict[str, Any]:
 
 
 def relate(juju: jubilant.Juju) -> None:
-    juju.integrate(f"{METER}:media-storage", f"{STORAGE}:media-storage")
-    settle(juju)
+    juju.integrate(f"{PROBE}:media-storage", f"{STORAGE}:media-storage")
+    settle(juju, jubilant.all_active)
 
 
 def unrelate(juju: jubilant.Juju) -> None:
-    juju.remove_relation(f"{METER}:media-storage", f"{STORAGE}:media-storage")
-    settle(juju)
+    juju.remove_relation(f"{PROBE}:media-storage", f"{STORAGE}:media-storage")
+    settle(juju, lambda s: storage_active(s) and not probe_volumes(juju))
+    rolled = kubectl(juju, "rollout", "status", f"statefulset/{PROBE}", "--timeout=300s")
+    assert rolled.returncode == 0, rolled.stderr
+
+
+def probe_volumes(juju: jubilant.Juju) -> list[str]:
+    """The probe's volumes from storage, as its pod template has them."""
+    found = kube(juju, "get", "statefulset", PROBE)
+    assert found, f"no statefulset {PROBE}"
+    volumes = found["spec"]["template"]["spec"].get("volumes") or []
+    return [v["name"] for v in volumes if "persistentVolumeClaim" in v]
 
 
 def check_published(juju: jubilant.Juju) -> None:
@@ -159,6 +187,12 @@ def check_deleted_on_remove(
     for kind, name in (("pvc", CLAIM), ("pv", VOLUME)):
         if kind in kinds:
             assert kube(juju, "get", kind, name) is None, f"{kind} {name} outlived the charm"
+
+
+def probe() -> Path:
+    if built := os.environ.get("TEST_CHARMS_DIR"):
+        return next(Path(built).glob("arrna-storage-probe_*.charm"))
+    return build(ROOT / "tests/charms/storage-probe")
 
 
 def packed(charm: Path) -> Path:
