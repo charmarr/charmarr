@@ -68,7 +68,8 @@ class QBittorrent:
 
         def answer(self_: Any, container: str, command: Any, **kwargs: Any) -> Any:
             if command[0] == "curl":
-                return self.qbittorrent.curl(list(command))
+                unit = self_._unit.get_container(container)
+                return self.qbittorrent.curl(list(command), lambda path: unit.pull(path).read())
             return run(self_, container, command, **kwargs)
 
         monkeypatch.setattr(arrna.juju.ports.PebbleExec, "run", answer)

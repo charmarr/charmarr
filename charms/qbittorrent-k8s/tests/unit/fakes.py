@@ -54,6 +54,7 @@ class FakeQBittorrent:
         self.categories: dict[str, str] = {}
         self.writes: list[str] = []
         self.password_changes = 0
+        self.curls: list[list[str]] = []
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if not self.up:
@@ -69,14 +70,16 @@ class FakeQBittorrent:
                 )
         return _json(404, {"message": "Not Found"})
 
-    def curl(self, command: list[str]) -> ExecResult:
+    def curl(self, command: list[str], read: Callable[[str], str]) -> ExecResult:
+        """`read` reads a file in the container, where the charm puts the form's values."""
+        self.curls.append(command)
         if not self.up:
             return ExecResult(code=7, stdout="000")
         form = {}
         for flag, argument in pairwise(command):
             if flag == "--data-urlencode":
-                name, _, value = argument.partition("=")
-                form[name] = value
+                name, _, file = argument.partition("@")
+                form[name] = read(file)
         path = urlsplit(command[-1]).path.removeprefix("/api/v2")
         self.writes.append(path)
         match path:
