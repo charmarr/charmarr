@@ -14,7 +14,6 @@ resource "juju_application" "jellyfin" {
   config = merge(
     {
       hardware-transcoding = tostring(var.hardware_transcoding)
-      ingress-port         = var.ingress_port
       timezone             = var.timezone
     },
     var.config
