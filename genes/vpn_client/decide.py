@@ -3,11 +3,11 @@
 
 import hashlib
 
-from arrna import Absent, Desired, Identity, Peers, Waiting
+from arrna import Absent, Blocked, Desired, Identity, Peers, Waiting
 from arrna.contract import AnyEffect
 from arrna.effects import KubeObject, PodPart, Publish
 from genes.vpn_client import kill_switch
-from genes.vpn_client.facts import KillSwitchState
+from genes.vpn_client.facts import EgressAllowed, EgressSettings, KillSwitchState
 from genes.vpn_gateway.facts import VpnGatewayData, VpnGatewayRequest
 
 ENDPOINT = "vpn-gateway"
@@ -179,3 +179,15 @@ def guarded_route(me: Identity, peers: Peers[VpnGatewayData], state: KillSwitchS
     gone = not peers.ready and not peers.pending
     retired = _old_policies(me) if state.pod_guarded or gone else []
     return Desired.of(*effects, *retired, status=plain.status)
+
+
+UNPROTECTED = "Waiting for vpn-gateway relation (or set unsafe-mode=true)"
+
+
+def egress(peers: Peers[VpnGatewayData], settings: EgressSettings) -> EgressAllowed | Blocked:
+    """Whether the app may run: related to a gateway, even one not ready yet, or unsafe-mode."""
+    if peers.ready or peers.pending:
+        return EgressAllowed(through_vpn=True)
+    if settings.unsafe_mode:
+        return EgressAllowed(through_vpn=False)
+    return Blocked(reason=UNPROTECTED)
