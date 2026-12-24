@@ -5,9 +5,11 @@
 
 import os
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import ops
+import pytest
 from conftest import (
     MODEL,
     Prowlarr,
@@ -43,7 +45,7 @@ def test_first_hook_configures_and_starts_prowlarr(prowlarr: Prowlarr) -> None:
     assert prowlarr.setting("UrlBase") == "/prowlarr"
     service = layer(state).services["prowlarr"]
     assert service.command == "/app/prowlarr/bin/Prowlarr -nobrowser -data=/config"
-    assert (service.user_id, service.group_id) == (1000, 1000)
+    assert (service.user_id, service.group_id) == (os.getuid(), os.getuid())
     assert {k: service.environment[k] for k in ("HOME", "TZ", "TMPDIR")} == {
         "HOME": "/config",
         "TZ": "Etc/UTC",
@@ -63,17 +65,24 @@ def test_first_hook_configures_and_starts_prowlarr(prowlarr: Prowlarr) -> None:
 def test_the_user_exists_in_the_image(prowlarr: Prowlarr) -> None:
     prowlarr.reconcile(prowlarr.state())
 
-    assert ":1000:1000:" in (prowlarr.folders["etc"] / "passwd").read_text()
-    assert ":1000:" in (prowlarr.folders["etc"] / "group").read_text()
+    me = os.getuid()
+    assert f":{me}:{me}:" in (prowlarr.folders["etc"] / "passwd").read_text()
+    assert f":{me}:" in (prowlarr.folders["etc"] / "group").read_text()
 
 
-def test_config_is_handed_to_the_app_user_only_if_it_is_not_theirs(prowlarr: Prowlarr) -> None:
-    # Pebble reports the real owner of the test's folders, and chown is faked.
-    theirs = (os.getuid(), os.getgid()) == (1000, 1000)
+def test_config_that_is_the_app_users_is_left_alone(prowlarr: Prowlarr) -> None:
+    prowlarr.reconcile(prowlarr.state())
+
+    assert not [c for c in prowlarr.commands("prowlarr") if c[0] == "chown"]
+
+
+def test_config_is_handed_to_the_app_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    other = os.getuid() + 1
+    prowlarr = Prowlarr(tmp_path, monkeypatch, uid=other)
 
     prowlarr.reconcile(prowlarr.state())
 
-    assert (["chown", "-R", "1000:1000", "/config"] in prowlarr.commands("prowlarr")) != theirs
+    assert ["chown", "-R", f"{other}:{other}", "/config"] in prowlarr.commands("prowlarr")
 
 
 def test_user_settings_in_config_xml_survive(prowlarr: Prowlarr) -> None:

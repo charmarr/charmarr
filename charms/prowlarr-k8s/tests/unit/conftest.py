@@ -8,6 +8,7 @@ the charm runs in its containers. Tests assert what the charm leaves behind.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import time
@@ -19,11 +20,13 @@ import arrna.juju.ports
 import certifi
 import httpx
 import pytest
+from arrna.juju import charm_class
 from arrna.testing import FakeKube
 from fakes import FakeProwlarr, KubeApi, Network
+from genes import arr_app
 from ops import testing
 
-from charm import ProwlarrCharm
+from charm import RECIPE
 
 CHARM = Path(__file__).resolve().parents[2]
 APP = "prowlarr"
@@ -32,10 +35,24 @@ ETC_GROUP = "root:x:0:\n"
 ETC_PASSWD = "root:x:0:0:root:/root:/bin/sh\n"
 
 
+def runs_as(uid: int, gid: int) -> type:
+    """The charm, running Prowlarr as this user instead of 1000.
+
+    Pebble reports the real owner of the test's folders, and chown is faked, so /config
+    looks like the app's own only if the app's user is whoever runs the tests.
+    """
+    fixed = arr_app.run_as(uid=uid, gid=gid)
+    base = charm_class(tuple(fixed if gene.name == fixed.name else gene for gene in RECIPE))
+    # Defined in charm.py, as far as the test framework looks for charmcraft.yaml.
+    return type("ProwlarrCharm", (base,), {"__module__": "charm"})
+
+
 class Prowlarr:
     """The charm, the outside world, and helpers to describe Juju's side."""
 
-    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, uid: int | None = None
+    ) -> None:
         self.folders = {name: tmp_path / name for name in ("config", "etc")}
         for folder in self.folders.values():
             folder.mkdir()
@@ -58,7 +75,8 @@ class Prowlarr:
         charm = tmp_path / "charm"
         charm.mkdir()
         shutil.copy(CHARM / "charmcraft.yaml", charm)
-        self.ctx = testing.Context(ProwlarrCharm, app_name=APP, charm_root=charm)
+        uid = os.getuid() if uid is None else uid
+        self.ctx = testing.Context(runs_as(uid, uid), app_name=APP, charm_root=charm)
 
     def _kube_config(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """A service account like the one Kubernetes mounts into the charm container."""
