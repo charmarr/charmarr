@@ -87,10 +87,9 @@ groups:
           severity: warning
           component: fleet
         annotations:
-          summary: >30% of charmarr apps are down
+          summary: More than 30% of charmarr apps are down
           description: |
             More than 30% of the charmarr stack is offline for >10m.
-            Indicates a shared infrastructure problem - mesh policy
-            propagation issue, otelcol failure, controller restart, or
-            namespace-level issue. Inspect with
+            Indicates a shared infrastructure problem - otelcol failure,
+            controller restart, or namespace-level issue. Inspect with
             `juju status -m charmarr` first.
