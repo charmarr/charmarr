@@ -235,6 +235,10 @@ def _merge_patch(target: Any, patch: Any) -> Any:
                 result.pop(key, None)
             else:
                 result[key] = _merge_patch(result.get(key), value)
+        for key, order in patch.items():
+            if key.startswith("$setElementOrder/") and (field := key.split("/", 1)[1]) in result:
+                names = [item["name"] for item in order]
+                result[field] = sorted(result[field], key=lambda item: names.index(item["name"]))
         return result
     if isinstance(patch, list) and patch and all(isinstance(i, Mapping) for i in patch):
         return _merge_list(target if isinstance(target, list) else [], patch)
@@ -242,7 +246,9 @@ def _merge_patch(target: Any, patch: Any) -> Any:
 
 
 def _merge_list(target: list[Any], patch: list[Mapping[str, Any]]) -> list[Any]:
+    """Like Kubernetes, put what the patch adds before what was there."""
     result = deepcopy(target)
+    added: list[Any] = []
     for entry in patch:
         key = "mountPath" if "mountPath" in entry else "name"
         index = next((i for i, item in enumerate(result) if item.get(key) == entry.get(key)), None)
@@ -250,11 +256,11 @@ def _merge_list(target: list[Any], patch: list[Mapping[str, Any]]) -> list[Any]:
             if index is not None:
                 del result[index]
         elif index is None:
-            result.append(_merge_patch({}, entry))
+            added.append(_merge_patch({}, entry))
         else:
             kept = {k: v for k, v in result[index].items() if k in entry.get("$retainKeys", [k])}
             result[index] = _merge_patch(kept, entry)
-    return result
+    return added + result
 
 
 class FakeProcess:
