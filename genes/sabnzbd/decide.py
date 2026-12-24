@@ -19,12 +19,13 @@ from arrna.effects import (
 )
 from arrna.ports import Http, PortError
 from genes.download_clients.facts import DownloadClientRequest
+from genes.download_clients.offer import FOLDERS as MANAGER_FOLDERS
 from genes.download_clients.offer import offer
 from genes.ingress.facts import UrlBase
 from genes.sabnzbd.effects import SabConfig, SabIni
 from genes.sabnzbd.facts import Queue, QueueItem, SabApi, SabKey, SabSettings
 from genes.storage_client.facts import RunAs
-from genes.vpn_client.facts import EgressAllowed, EgressSettings
+from genes.vpn_client.facts import EgressAllowed
 
 API_KEY = "api-key"
 CONTAINER = "sabnzbd"
@@ -39,14 +40,6 @@ HEALTH = "/api?mode=version&output=json"
 FOLDERS = {
     "complete_dir": "/data/usenet/complete",
     "download_dir": "/data/usenet/incomplete",
-}
-# Relative to the complete folder.
-CATEGORY_FOLDERS = {
-    "radarr": "movies",
-    "sonarr": "tv",
-    "lidarr": "music",
-    "readarr": "books",
-    "whisparr": "xxx",
 }
 MEGABYTE = 1024 * 1024
 
@@ -132,7 +125,7 @@ def readiness() -> Desired:
 def configure(api: SabApi, requests: Peers[DownloadClientRequest]) -> Desired:
     """A category for each media manager, named as it is, filed under its kind of media."""
     categories = {
-        p.data.instance_name: CATEGORY_FOLDERS.get(p.data.manager, "other") for p in requests.ready
+        p.data.instance_name: MANAGER_FOLDERS.get(p.data.manager, "other") for p in requests.ready
     }
     return Desired.of(SabConfig(api=api, folders=FOLDERS, categories=categories))
 
@@ -157,21 +150,6 @@ def exporter(api: SabApi, base: UrlBase) -> Desired:
             name=f"{EXPORTER}-ready",
             url=f"http://localhost:{EXPORTER_PORT}/metrics",
         ),
-    )
-
-
-def unsafe_gauge(settings: EgressSettings) -> Desired:
-    return Desired.of(
-        Metrics(
-            name="charmarr_unsafe_mode_enabled",
-            help=(
-                "1 when the download client is configured to accept traffic "
-                "without a vpn-gateway relation (config: unsafe-mode=true), "
-                'else 0. Combine with charmarr_relation_bound{relation="vpn-gateway"} '
-                "to detect usenet traffic outside the tunnel."
-            ),
-            samples=(MetricSample(value=1.0 if settings.unsafe_mode else 0.0),),
-        )
     )
 
 

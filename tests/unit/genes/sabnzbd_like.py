@@ -27,6 +27,7 @@ def recipe() -> list[Gene]:
         ingress.gene(port=8080),
         arr_app.run_as(uid=1000, gid=1000),
         vpn_client.gene(kill_switch=True, required=True),
+        vpn_client.UNSAFE_MODE_GAUGE,
         sabnzbd.gene(),
         sabnzbd.readiness(),
         sabnzbd.exporter(),
