@@ -179,23 +179,23 @@ Tested:
 
 ## Tests on a plain cluster
 
-These need Kubernetes but no Juju. Run them by hand for now. Phase 7 adds them to the weekly run. Apply our handlers to a plain StatefulSet and check:
+Planned as tests without Juju, which apply our handlers to a plain StatefulSet. Done instead with two small test charms, each a pod that only waits, with one consumer gene, so the real handlers run as they do in a charm:
 
-- traffic leaves through the VPN address
-- the kill switch blocks traffic when the VPN stops, and is removed cleanly (done with `tests/charms/vpn-probe`, see above)
-- VXLAN ID and CIDR changes reach the client
-- the shared volume is mounted, and unmounted again
+- `tests/charms/vpn-probe`, in gluetun's suites: traffic leaves through the VPN, the kill switch blocks traffic when the VPN stops and is removed cleanly, and VXLAN ID and CIDR changes reach the client.
+- `tests/charms/storage-probe`, in storage's suites: the shared volume is mounted, and unmounted again. The NFS server those suites need is `tests/integration/nfs-server.yaml`.
 
-These replace the multimeter charm, which phase 8 removes. Keep multimeter's own suites running until then.
+Both replace the multimeter in these suites; phase 8 removes it. Its own suites keep running until then.
+
+Found by the storage probe, and fixed: **the shared volume stayed in the pod after the relation was removed.** `storage_client` needed the relation, so without it the gene blocked before it could decide anything, and the volume, its mounts and `fsGroup` stayed. The old charms took them out. Now the gene reads where the pod mounts the volume (`observe.mounted`), and once the relation is gone it removes the volume and those mounts and blocks with the same message as before. A new `mount_path` from the provider also removes the old mount. While the provider's data cannot be read yet, the pod is left alone. Radarr's pod restarts once when the relation is removed.
 
 ## Freeze
 
-Write down in the ADR what changed in `arrna/` and why. From here, `arrna/` changes only with the user's approval.
+Frozen on 2026-12-24. What changed in `arrna/` during this phase, and why, is under "Changes to `arrna/`" above. From here, `arrna/` changes only with the user's approval.
 
 ## Done when
 
-- [ ] Both charms pass their boundary tests, and a second run writes nothing.
-- [ ] Both deploy and upgrade on ck8s. Storage keeps its PVC and data.
-- [ ] The plain-cluster tests pass, including the kill switch.
-- [ ] Old code in both charms is deleted.
-- [ ] The contract is marked frozen in the ADR.
+- [x] Both charms pass their boundary tests, and a second run writes nothing.
+- [x] Both deploy and upgrade on ck8s. Storage keeps its PVC and data.
+- [x] The plain-cluster tests pass, including the kill switch.
+- [x] Old code in both charms is deleted.
+- [x] The contract is marked frozen in the ADR.

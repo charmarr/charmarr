@@ -1,6 +1,6 @@
 # ArrNA Contract
 
-**Status:** accepted on 2026-12-21.
+**Status:** accepted on 2026-12-21, frozen on 2026-12-24 after phase 5. From here, `arrna/` changes only with the user's approval. Phase 5's changes are listed in [phase-5-gluetun-storage.md](phase-5-gluetun-storage.md#changes-to-arrna).
 
 ## Context and Problem Statement
 

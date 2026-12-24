@@ -13,11 +13,11 @@ Each file stands alone: read it, do it, tick its "Done when" list. Work in order
 | Phase | Delivers | Suggested model |
 | --- | --- | --- |
 | [1. Cluster proofs](phase-1-cluster-proofs.md) | **Done**, see the [findings](phase-1-findings.md) | Opus 5.5 |
-| [2. Contract and engine](phase-2-engine.md) | `arrna/` core, ADR | Opus 5.5 |
-| [3. Juju adapter](phase-3-juju-adapter.md) | `arrna/juju/`, packing | Opus 5.5 |
-| [3b. Fast runtime](phase-3b-fast-runtime.md) | Every ArrNA charm is fast without doing anything | Opus 5.5 |
-| [4. Radarr](phase-4-radarr.md) | First real charm, the reference for all others | Opus 5.5 |
-| [5. Gluetun and storage](phase-5-gluetun-storage.md) | Contract proven and frozen | Opus 5.5 |
+| [2. Contract and engine](phase-2-engine.md) | **Done**: `arrna/` core, ADR | Opus 5.5 |
+| [3. Juju adapter](phase-3-juju-adapter.md) | **Done**: `arrna/juju/`, packing | Opus 5.5 |
+| [3b. Fast runtime](phase-3b-fast-runtime.md) | **Done**: every ArrNA charm is fast without doing anything | Opus 5.5 |
+| [4. Radarr](phase-4-radarr.md) | **Done**: first real charm, the reference for all others | Opus 5.5 |
+| [5. Gluetun and storage](phase-5-gluetun-storage.md) | **Done**: contract proven and frozen | Opus 5.5 |
 | [6. Remaining charms](phase-6-remaining-charms.md) | Nine ports, one PR each | Sonnet 5.5 |
 | [7. CI](phase-7-ci.md) | Fast PRs and merges, one weekly release run | Sonnet 5.5 |
 | [8. Cleanup and release](phase-8-cleanup-release.md) | Old code removed, new track released | Sonnet 5.5 |
