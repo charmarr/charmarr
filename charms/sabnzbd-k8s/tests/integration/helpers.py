@@ -6,6 +6,7 @@
 import functools
 import json
 import os
+import shlex
 import subprocess
 import sys
 from ipaddress import ip_network
@@ -21,6 +22,8 @@ SABNZBD = "sabnzbd"
 STORAGE = "charmarr-storage"
 RADARR = "radarr"
 GLUETUN = "gluetun"
+GLUETUN_DIR = ROOT / "charms/gluetun-k8s"
+WG_SERVER = GLUETUN_DIR / "tests/integration/wg-server.yaml"
 API = "http://localhost:8080/api"
 
 
@@ -79,8 +82,9 @@ def api_key(juju: jubilant.Juju) -> str:
 def get(juju: jubilant.Juju, mode: str) -> tuple[int, Any]:
     """The status code and JSON body of an API call, made from inside SABnzbd's pod."""
     url = f"{API}?mode={mode}&output=json&apikey={api_key(juju)}"
+    # juju exec runs it in a shell, where the URL's `&` would end the command.
     done = juju.exec(
-        "curl", "-s", "--max-time", "10", "-w", r"\n%{http_code}", url,
+        "curl", "-s", "--max-time", "10", "-w", r"\n%{http_code}", shlex.quote(url),
         unit=f"{SABNZBD}/0",
     )  # fmt: skip
     body, code = done.stdout.rsplit("\n", 1)
@@ -96,15 +100,27 @@ def relation_data(juju: jubilant.Juju, unit: str, endpoint: str, key: str) -> di
     raise AssertionError(f"{unit} sees no {key} on {endpoint}")
 
 
-def pod(juju: jubilant.Juju) -> dict[str, Any]:
-    done = subprocess.run(
-        ["kubectl", "-n", juju.model or "", "get", "statefulset", SABNZBD, "-o", "json"],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=60,
+def kubectl(juju: jubilant.Juju, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["kubectl", "-n", juju.model or "", *args], capture_output=True, text=True, timeout=330
     )
-    return json.loads(done.stdout)["spec"]["template"]["spec"]
+
+
+def kube(juju: jubilant.Juju, *args: str) -> dict:
+    return json.loads(kubectl(juju, *args, "-o", "json").stdout)
+
+
+def start_server(juju: jubilant.Juju) -> None:
+    applied = kubectl(juju, "apply", "-f", str(WG_SERVER))
+    assert applied.returncode == 0, applied.stderr
+    ready = kubectl(juju, "wait", "--for=condition=ready", "pod/wg-server", "--timeout=300s")
+    assert ready.returncode == 0, kubectl(juju, "logs", "wg-server", "--tail=30").stdout
+
+
+def in_server(juju: jubilant.Juju, command: str) -> str:
+    done = kubectl(juju, "exec", "wg-server", "--", "sh", "-c", command)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
 
 
 def cluster_cidrs() -> str:
@@ -131,6 +147,26 @@ def cluster_cidrs() -> str:
     networks = {str(ip_network(f"{ip}/16", strict=False)) for ip in pod_ips}
     networks.add(str(ip_network(f"{service}/24", strict=False)))
     return ",".join(sorted(networks))
+
+
+def deploy_gluetun(juju: jubilant.Juju) -> None:
+    start_server(juju)
+    key = juju.add_secret("vpn-key", {"private-key": in_server(juju, "cat /keys/client")})
+    juju.deploy(
+        str(other_charm(GLUETUN_DIR.name)),
+        app=GLUETUN,
+        trust=True,
+        resources=resources(GLUETUN_DIR),
+        config={
+            "vpn-provider": "custom",
+            "vpn-endpoint-ip": kube(juju, "get", "pod", "wg-server")["status"]["podIP"],
+            "wireguard-public-key": in_server(juju, "/tmp/wg pubkey < /keys/server"),
+            "wireguard-addresses": "100.64.0.2/32",
+            "wireguard-private-key-secret": str(key),
+            "cluster-cidrs": cluster_cidrs(),
+        },
+    )
+    juju.cli("grant-secret", "vpn-key", GLUETUN)
 
 
 def packed(charm: Path) -> Path:
