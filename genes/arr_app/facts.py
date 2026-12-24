@@ -54,9 +54,13 @@ class ArrApi(Fact):
         )
 
     def call(self, http: Http, method: str, path: str, body: Any = None) -> Any:
-        """Return the answer's JSON. Raise PortError for an error status."""
+        """Return the answer's JSON. Raise PortError for any answer but a success.
+
+        A redirect is not an answer: the app redirects to the URL base it started with, so
+        one means it has not restarted under the new base yet.
+        """
         response = self.send(http, method, path, body)
-        if response.status >= 400:
+        if not 200 <= response.status < 300:
             raise PortError(f"{method} {path} answered {response.status}")
         return response.data() if response.body else None
 
