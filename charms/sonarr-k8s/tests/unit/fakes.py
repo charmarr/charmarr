@@ -1,0 +1,207 @@
+# Copyright 2025 The Charmarr Project
+# See LICENSE file for licensing details.
+
+"""The outside world of the charm, at the HTTP level.
+
+Today's charm and the ArrNA charm reach Sonarr and Kubernetes through `httpx`,
+so the same tests can judge both.
+"""
+
+import json
+import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+from arrna.testing import FakeKube
+
+QUALITY_PROFILES = [{"id": 1, "name": "Any"}, {"id": 4, "name": "HD-1080p"}]
+
+type Route = Callable[[httpx.Request], httpx.Response]
+
+
+def _json(status: int, body: Any) -> httpx.Response:
+    return httpx.Response(status, json=body)
+
+
+class FakeSonarr:
+    """Sonarr's API, as far as the charm uses it.
+
+    Like the real app, it takes only the key in its config.xml, and serves under
+    the URL base set there.
+    """
+
+    def __init__(self, config: Path) -> None:
+        self._config = config / "config.xml"
+        self.up = True
+        self.download_clients: dict[int, dict[str, Any]] = {}
+        self.root_folders: list[dict[str, Any]] = []
+        self.writes: list[tuple[str, str]] = []
+        self._next_id = 1
+
+    def _setting(self, name: str) -> str | None:
+        if not self._config.exists():
+            return None
+        found = re.search(rf"<{name}>([^<]*)</{name}>", self._config.read_text())
+        return found.group(1) if found else None
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        if not self.up:
+            raise httpx.ConnectError("Connection refused", request=request)
+        base = self._setting("UrlBase") or ""
+        path = request.url.path
+        if not path.startswith(f"{base}/"):
+            return _json(404, {"message": "Not Found"})
+        path = path.removeprefix(base)
+        if path == "/ping":
+            return _json(200, {"status": "OK"})
+        key = request.headers.get("X-Api-Key") or request.url.params.get("apikey")
+        if key is None or key != self._setting("ApiKey"):
+            return _json(401, {"message": "Unauthorized"})
+        if request.method != "GET":
+            self.writes.append((request.method, path))
+        return self._api(request.method, path.removeprefix("/api/v3"), request)
+
+    def _api(self, method: str, path: str, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else None
+        match method, path.rstrip("/").split("/")[1:]:
+            case "GET", ["config", "host"]:
+                port = int(self._setting("Port") or 8989)
+                urlbase = self._setting("UrlBase")
+                return _json(200, {"id": 1, "bindAddress": "*", "port": port, "urlBase": urlbase})
+            case "GET", ["qualityprofile"]:
+                return _json(200, QUALITY_PROFILES)
+            case "GET", ["queue"]:
+                return _json(200, {"records": []})
+            case "GET", ["downloadclient"]:
+                return _json(200, list(self.download_clients.values()))
+            case "GET", ["downloadclient", number]:
+                return _json(200, self.download_clients[int(number)])
+            case "POST", ["downloadclient"]:
+                return _json(201, self._add(self.download_clients, body))
+            case "PUT", ["downloadclient", number]:
+                self.download_clients[int(number)] = {**body, "id": int(number)}
+                return _json(202, self.download_clients[int(number)])
+            case "DELETE", ["downloadclient", number]:
+                del self.download_clients[int(number)]
+                return _json(200, {})
+            case "GET", ["rootfolder"]:
+                return _json(200, self.root_folders)
+            case "POST", ["rootfolder"]:
+                folder = {"id": self._take_id(), "path": body["path"], "accessible": True}
+                self.root_folders.append(folder)
+                return _json(201, folder)
+        return _json(404, {"message": f"No route for {method} {path}"})
+
+    def _take_id(self) -> int:
+        self._next_id += 1
+        return self._next_id - 1
+
+    def _add(self, items: dict[int, dict[str, Any]], body: dict[str, Any]) -> dict[str, Any]:
+        number = self._take_id()
+        items[number] = {**body, "id": number}
+        return items[number]
+
+
+_KINDS = {
+    "statefulsets": "StatefulSet",
+    "pods": "Pod",
+    "configmaps": "ConfigMap",
+    "networkpolicies": "NetworkPolicy",
+}
+
+
+class KubeApi:
+    """The Kubernetes API in front of ArrNA's fake cluster."""
+
+    def __init__(self, cluster: FakeKube, app: str, namespace: str) -> None:
+        self.cluster = cluster
+        self._app = app
+        self._namespace = namespace
+        containers = [{"name": n} for n in ("charm", "sonarr", "recyclarr", "scraparr")]
+        labels = {"app.kubernetes.io/name": app}
+        cluster.objects["StatefulSet", app] = {
+            "apiVersion": "apps/v1",
+            "kind": "StatefulSet",
+            "metadata": {"name": app, "namespace": namespace, "generation": 1},
+            "spec": {
+                "selector": {"matchLabels": labels},
+                "serviceName": f"{app}-endpoints",
+                "template": {"metadata": {"labels": labels}, "spec": {"containers": containers}},
+            },
+            "status": {"observedGeneration": 1, "updateRevision": "1", "replicas": 1},
+        }
+        self.restart_pod()
+
+    def restart_pod(self) -> None:
+        """Do what Kubernetes does after the pod template changed."""
+        self.cluster.restart_pod(self._app)
+        self.cluster.objects["Pod", f"{self._app}-0"].update(apiVersion="v1", kind="Pod")
+
+    def statefulset(self) -> dict[str, Any]:
+        return self.cluster.objects["StatefulSet", self._app]
+
+    def pod_spec(self) -> dict[str, Any]:
+        return self.statefulset()["spec"]["template"]["spec"]
+
+    def container(self, name: str) -> dict[str, Any] | None:
+        return next((c for c in self.pod_spec()["containers"] if c["name"] == name), None)
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        parts = request.url.path.strip("/").split("/")
+        try:
+            kind = _KINDS[parts[-2]]
+            name = parts[-1]
+            api_version = "v1" if parts[0] == "api" else "/".join(parts[1:3])
+        except (IndexError, KeyError):
+            return _json(404, _status(404, f"unknown path {request.url.path}"))
+        current = self.cluster.objects.get((kind, name))
+        if request.method == "GET":
+            return _json(200, current) if current else _json(404, _status(404, "not found"))
+        if request.method == "DELETE":
+            if current is None:
+                return _json(404, _status(404, "not found"))
+            self.cluster.delete(api_version, kind, name, self._namespace)
+            return _json(200, _status(200, "deleted"))
+        body = json.loads(request.content)
+        content_type = request.headers.get("content-type", "")
+        if "apply-patch" in content_type:
+            result = self.cluster.apply({**body, "apiVersion": api_version, "kind": kind})
+            return _json(200, result)
+        if "strategic-merge-patch" in content_type or "merge-patch" in content_type:
+            if current is None:
+                return _json(404, _status(404, "not found"))
+            self.cluster.patch(api_version, kind, name, self._namespace, body)
+            return _json(200, self.cluster.objects[kind, name])
+        return _json(415, _status(415, f"unsupported patch type {content_type}"))
+
+
+def _status(code: int, message: str) -> dict[str, Any]:
+    return {
+        "kind": "Status",
+        "apiVersion": "v1",
+        "status": "Failure",
+        "code": code,
+        "message": message,
+        "reason": "NotFound" if code == 404 else "",
+    }
+
+
+class Network:
+    """Routes every httpx request by host. Anything else has no answer."""
+
+    def __init__(self, routes: dict[str, Route]) -> None:
+        self._routes = routes
+        self.unknown: list[str] = []
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        host = urlsplit(str(request.url)).netloc
+        route = self._routes.get(host)
+        if route is None:
+            self.unknown.append(host)
+            raise httpx.ConnectError(f"No route to {host}", request=request)
+        response = route(request)
+        response.request = request
+        return response
