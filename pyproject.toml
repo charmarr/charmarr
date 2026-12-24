@@ -83,7 +83,15 @@ reportUntypedClassDecorator = false
 
 [tool.coverage.run]
 # These run as processes of their own. tests/unit/runtime/test_warm.py covers them.
-omit = ["arrna/juju/runtime/client.py", "arrna/juju/runtime/warm.py"]
+# Crowsnest's server runs as a process too, and its two charm libraries need a Juju charm:
+# the charm's own unit tests cover them.
+omit = [
+    "arrna/juju/runtime/client.py",
+    "arrna/juju/runtime/warm.py",
+    "genes/crowsnest/_graph_server.py",
+    "genes/crowsnest/_datasource.py",
+    "genes/crowsnest/_slos.py",
+]
 
 [tool.coverage.report]
 exclude_lines = [
