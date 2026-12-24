@@ -5,7 +5,7 @@ on:
 
 jobs:
   quality:
-    uses: charmarr/.github/.github/workflows/charm-ci.yaml@v2
+    uses: charmarr/.github/.github/workflows/charm-ci.yaml@v3
     with:
       charm-path: charms/qbittorrent-k8s
       use-parrot: true
@@ -13,10 +13,24 @@ jobs:
 
   integration:
     needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v2
+    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
     with:
       charm-path: charms/qbittorrent-k8s
       use-parrot: false
       substrate: k8s
       substrate-channel: "1.32-classic/stable"
+      test-charms: '["charms/radarr-k8s", "charms/gluetun-k8s"]'
+    secrets: inherit
+
+  # The same suites on the build with ArrNA's fast runtime.
+  integration-opt:
+    needs: quality
+    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
+    with:
+      charm-path: charms/qbittorrent-k8s
+      use-parrot: false
+      substrate: k8s
+      substrate-channel: "1.32-classic/stable"
+      opt: true
+      test-charms: '["charms/radarr-k8s", "charms/gluetun-k8s"]'
     secrets: inherit
