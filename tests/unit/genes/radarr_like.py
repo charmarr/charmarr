@@ -75,6 +75,8 @@ class FakeArr:
         self.queue: list[dict[str, Any]] = []
         self.status = 200
         self._ids = iter(range(1, 1000))
+        self._started = 0
+        self._base = ""
 
     def setting(self, name: str) -> str | None:
         config = self._app.fakes.files.read("radarr", "/config/config.xml") or ""
@@ -84,10 +86,14 @@ class FakeArr:
     def answer(self, method: str, url: str, body: Any) -> HttpResponse:
         if not self._app.fakes.services.running("radarr", "radarr"):
             raise PortError("Connection refused")
-        prefix = f"{self.setting('UrlBase') or ''}/api/v3"
+        # Like Radarr, it reads its URL base when it starts, and redirects what is outside it.
+        started = self._app.fakes.services.restarts.count("radarr")
+        if started != self._started:
+            self._started, self._base = started, self.setting("UrlBase") or ""
+        prefix = f"{self._base}/api/v3"
         path = urlsplit(url).path
         if not path.startswith(prefix):
-            return HttpResponse(status=404)
+            return HttpResponse(status=307)
         return self._route(method, path.removeprefix(prefix).split("/")[1:], body)
 
     def _route(self, method: str, path: list[str], body: Any) -> HttpResponse:

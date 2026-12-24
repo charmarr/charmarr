@@ -1,6 +1,7 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
+from genes.ingress.facts import IngressUrl
 from genes.root_folder.facts import LibrarySettings
 from radarr_like import Radarr
 
@@ -93,3 +94,15 @@ def test_relation_metrics_and_crowsnest(radarr: Radarr) -> None:
         "model_name": "media",
     }
     assert radarr.fakes.unit.open == {7878, 9099}
+
+
+def test_an_ingress_that_comes_later_moves_the_url_base(radarr: Radarr) -> None:
+    """Until it restarts, the app still serves under the old base and redirects the new one."""
+    radarr.relate("media-manager", "seerr", SEERR)
+    radarr.settle()
+
+    radarr.ingress = IngressUrl(url="http://10.0.0.1/media-radarr")
+    radarr.settle()
+
+    assert radarr.arr.setting("UrlBase") == "/media-radarr"
+    assert radarr.fakes.relations.published["media-manager"]["quality_profiles"]
