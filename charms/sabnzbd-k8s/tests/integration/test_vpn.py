@@ -1,84 +1,49 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-"""SABnzbd runs behind a gluetun VPN gateway, with the pod's traffic routed through it.
+"""Behind gluetun, SABnzbd runs with the VPN routes and the kill switch in its pod.
 
-Needs a real WireGuard key in WIREGUARD_PRIVATE_KEY, so it is skipped without one. This suite
-deploys SABnzbd itself, without unsafe-mode, so it uses no shared fixture.
+Gluetun connects to a WireGuard server in the test's own namespace, so no VPN account is needed.
 """
 
-import os
-
 import jubilant
-import pytest
 
-from tests.integration.helpers import (
-    CHARM_DIR,
-    GLUETUN,
-    SABNZBD,
-    STORAGE,
-    cluster_cidrs,
-    deploy_storage,
-    ensure_model,
-    other_charm,
-    packed,
-    pod,
-    resources,
-    settle,
-)
-
-pytestmark = pytest.mark.skipif(
-    not os.environ.get("WIREGUARD_PRIVATE_KEY"), reason="WIREGUARD_PRIVATE_KEY is required"
-)
+from tests.integration.helpers import GLUETUN, SABNZBD, deploy_gluetun, kube, kubectl, settle
 
 
-@pytest.fixture(scope="module")
-def juju(juju: jubilant.Juju) -> jubilant.Juju:
-    ensure_model(juju)
-    deploy_storage(juju)
-    gluetun = other_charm("gluetun-k8s")
-    key = juju.add_secret("vpn-key", {"private-key": os.environ["WIREGUARD_PRIVATE_KEY"]})
-    juju.deploy(
-        str(gluetun),
-        app=GLUETUN,
-        trust=True,
-        resources=resources(CHARM_DIR.parent / "gluetun-k8s"),
-        config={
-            "vpn-provider": "protonvpn",
-            "cluster-cidrs": cluster_cidrs(),
-            "wireguard-private-key-secret": str(key),
-        },
-    )
-    juju.cli("grant-secret", "vpn-key", GLUETUN)
-    juju.deploy(str(packed(CHARM_DIR)), app=SABNZBD, trust=True, resources=resources(CHARM_DIR))
-    juju.integrate(f"{SABNZBD}:media-storage", f"{STORAGE}:media-storage")
+def test_without_a_gateway_it_blocks_unless_unsafe_mode_is_on(juju: jubilant.Juju) -> None:
+    juju.config(SABNZBD, {"unsafe-mode": "false"})
+
+    juju.wait(lambda s: s.apps[SABNZBD].app_status.current == "blocked", timeout=300, delay=3)
+
+    message = juju.status().apps[SABNZBD].app_status.message
+    assert message == "Waiting for vpn-gateway relation (or set unsafe-mode=true)", message
+
+
+def test_sabnzbd_and_gluetun_are_active_when_related(juju: jubilant.Juju) -> None:
+    deploy_gluetun(juju)
     # Gluetun's pod restarts once for its gateway. A client started meanwhile finds no gateway.
-    settle_without_sabnzbd(juju)
+    juju.wait(lambda s: s.apps[GLUETUN].is_active, timeout=900, delay=3)
     juju.integrate(f"{SABNZBD}:vpn-gateway", f"{GLUETUN}:vpn-gateway")
     settle(juju)
-    return juju
 
-
-def settle_without_sabnzbd(juju: jubilant.Juju) -> None:
-    """SABnzbd is blocked until the gateway is related, so only the others are waited for."""
-    juju.wait(
-        lambda s: jubilant.all_active(s, GLUETUN, STORAGE),
-        error=jubilant.any_error,
-        timeout=900,
-        delay=3,
-        successes=3,
-    )
-
-
-def test_sabnzbd_and_gluetun_are_active(juju: jubilant.Juju) -> None:
     status = juju.status()
-
     assert status.apps[SABNZBD].is_active
     assert status.apps[GLUETUN].is_active
 
 
 def test_the_statefulset_has_the_vpn_containers(juju: jubilant.Juju) -> None:
-    spec = pod(juju)
+    pod = kube(juju, "get", "statefulset", SABNZBD)["spec"]["template"]["spec"]
 
-    assert "vpn-route-init" in [c["name"] for c in spec["initContainers"]]
-    assert "vpn-route-sidecar" in [c["name"] for c in spec["containers"]]
+    assert "vpn-route-init" in [c["name"] for c in pod["initContainers"]]
+    assert "vpn-route-sidecar" in [c["name"] for c in pod["containers"]]
+
+
+def test_the_kill_switch_is_in_the_pod(juju: jubilant.Juju) -> None:
+    done = kubectl(
+        juju,
+        "exec", f"{SABNZBD}-0", "-c", "vpn-route-sidecar", "--",
+        "iptables", "-S", "CHARMARR-KILL-SWITCH",
+    )  # fmt: skip
+
+    assert done.returncode == 0, done.stderr
