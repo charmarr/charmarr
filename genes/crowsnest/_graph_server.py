@@ -3,13 +3,13 @@
 # See LICENSE file for licensing details.
 
 """Detached HTTP server serving the charmarr topology graph in
-`nodegraph-api` plugin format.
+`nodegraph-api` plugin format. Started as a background process, so it imports nothing else.
 
 Usage:
-    _graph_daemon.py <port> <data_file>
+    _graph_server.py <port> <data_file>
 
 `data_file` is a JSON file with `{"nodes": [...], "edges": [...]}` written
-by the charm reconciler. The server serves:
+by the charm. The server serves:
 
 - ``GET /api/health`` -> "ok"
 - ``GET /api/graph/fields`` -> static schema definition
