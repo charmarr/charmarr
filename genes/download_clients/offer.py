@@ -9,9 +9,9 @@ secret exists.
 
 from typing import Literal
 
-from arrna import Identity
+from arrna import Identity, Peers
 from arrna.effects import Publish
-from genes.download_clients.facts import DownloadClientData
+from genes.download_clients.facts import DownloadClientData, DownloadClientRequest
 
 ENDPOINT = "download-client"
 
@@ -40,3 +40,21 @@ def offer(
     return Publish(
         endpoint=ENDPOINT, model=DownloadClientData, values=values, secrets={field: credential}
     )
+
+
+# Where each kind of media manager's downloads go, below the client's download folder.
+FOLDERS = {
+    "radarr": "movies",
+    "sonarr": "tv",
+    "lidarr": "music",
+    "readarr": "books",
+    "whisparr": "xxx",
+}
+
+
+def categories(peers: Peers[DownloadClientRequest], root: str) -> dict[str, str]:
+    """The download folder of every media manager that uses the client, by its name."""
+    return {
+        peer.data.instance_name: f"{root}/{FOLDERS.get(peer.data.manager, 'other')}"
+        for peer in peers.ready
+    }

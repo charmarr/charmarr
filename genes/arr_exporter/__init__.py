@@ -26,6 +26,18 @@ def gene(*, container: str, prefix: str, app_port: int, queue: bool = True) -> G
     def exporter(api: ArrApi) -> Desired:
         return decide.exporter(container, prefix, app_port, PORT, api)
 
+    return Gene(
+        name="arr_exporter",
+        observe=decide.queue if queue else (),
+        decide=(exporter, gauges) if queue else exporter,
+        offers=offers(container=container, port=PORT),
+        containers=(container,),
+    )
+
+
+def offers(*, container: str, port: int) -> tuple[Offer, ...]:
+    """The metrics and dashboards endpoints, for an exporter in `container` serving `port`."""
+
     def metrics(charm: Any) -> Any:
         from charms.prometheus_k8s.v0.prometheus_scrape import (  # pyright: ignore[reportMissingImports]
             MetricsEndpointProvider,
@@ -36,7 +48,7 @@ def gene(*, container: str, prefix: str, app_port: int, queue: bool = True) -> G
             charm,
             relation_name=METRICS,
             jobs=[
-                {"static_configs": [{"targets": [f"*:{PORT}"]}]},
+                {"static_configs": [{"targets": [f"*:{port}"]}]},
                 {"static_configs": [{"targets": [f"*:{TOPOLOGY_PORT}"]}]},
             ],
             alert_rules_path=(
@@ -53,15 +65,9 @@ def gene(*, container: str, prefix: str, app_port: int, queue: bool = True) -> G
 
         return GrafanaDashboardProvider(charm, relation_name=DASHBOARDS)
 
-    return Gene(
-        name="arr_exporter",
-        observe=decide.queue if queue else (),
-        decide=(exporter, gauges) if queue else exporter,
-        offers=(
-            Offer(endpoint=METRICS, create=metrics, options=("extended-alert-rules",)),
-            Offer(endpoint=DASHBOARDS, create=dashboards),
-        ),
-        containers=(container,),
+    return (
+        Offer(endpoint=METRICS, create=metrics, options=("extended-alert-rules",)),
+        Offer(endpoint=DASHBOARDS, create=dashboards),
     )
 
 
