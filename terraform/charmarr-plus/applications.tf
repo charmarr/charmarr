@@ -166,8 +166,6 @@ module "sabnzbd" {
   constraints         = var.sabnzbd.constraints
   revision            = var.sabnzbd.revision
   config              = var.sabnzbd.config
-  ingress_port        = var.sabnzbd.ingress_port
-  ingress_path        = var.sabnzbd.ingress_path
   credential_rotation = "monthly"
 }
 
