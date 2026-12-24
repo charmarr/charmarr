@@ -153,8 +153,6 @@ module "qbittorrent" {
   constraints         = var.qbittorrent.constraints
   revision            = var.qbittorrent.revision
   config              = var.qbittorrent.config
-  ingress_port        = var.qbittorrent.ingress_port
-  ingress_path        = var.qbittorrent.ingress_path
   credential_rotation = "monthly"
 }
 
