@@ -22,6 +22,7 @@ class RunAs(Fact):
     gid: int
 
 
-class SharedStorage(Fact):
-    pvc: str
-    mount_path: str
+class Mounted(Fact):
+    """Where the app's pod template mounts the shared storage now, in any container."""
+
+    paths: tuple[str, ...]
