@@ -202,7 +202,7 @@ def unsafe_mode_gauge(settings: EgressSettings) -> Desired:
                 "1 when the download client is configured to accept traffic "
                 "without a vpn-gateway relation (config: unsafe-mode=true), "
                 'else 0. Combine with charmarr_relation_bound{relation="vpn-gateway"} '
-                "to detect torrent traffic outside the tunnel."
+                "to detect downloads outside the tunnel."
             ),
             samples=(MetricSample(value=1 if settings.unsafe_mode else 0),),
         )
