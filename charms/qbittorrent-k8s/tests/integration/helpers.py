@@ -138,20 +138,26 @@ def in_server(juju: jubilant.Juju, command: str) -> str:
 
 
 def cluster_cidrs() -> str:
-    """The pod and service networks this cluster uses. Clusters differ: ck8s gives pods 10.1.0.0/16."""
-    out = subprocess.run(
-        ["kubectl", "get", "pods,nodes,service/kubernetes", "-A", "-o", "json"],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    items = json.loads(out.stdout)["items"]
-    nodes = [i for i in items if i["kind"] == "Node"]
+    """The pod and service networks this cluster uses. Not the API server: the charm adds it.
+
+    Clusters differ: ck8s gives pods 10.1.0.0/16, the CI runners 10.100.0.0/16.
+    """
+
+    def kube(*args: str) -> dict[str, Any]:
+        done = subprocess.run(
+            ["kubectl", *args, "-o", "json"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return json.loads(done.stdout)
+
+    nodes = kube("get", "nodes")["items"]
     node_ips = {a["address"] for n in nodes for a in n["status"].get("addresses", [])}
-    pods = [i for i in items if i["kind"] == "Pod"]
+    pods = kube("get", "pods", "-A")["items"]
     pod_ips = {p["status"]["podIP"] for p in pods if p["status"].get("podIP")} - node_ips
-    service = next(i for i in items if i["kind"] == "Service")["spec"]["clusterIP"]
+    service = kube("-n", "default", "get", "service", "kubernetes")["spec"]["clusterIP"]
     networks = {str(ip_network(f"{ip}/16", strict=False)) for ip in pod_ips}
     networks.add(str(ip_network(f"{service}/24", strict=False)))
     return ",".join(sorted(networks))
