@@ -16,8 +16,11 @@ PORT = 7100
 TOPOLOGY_PORT = 9099
 
 
-def gene(*, container: str, prefix: str, app_port: int) -> Gene:
-    """`prefix` starts scraparr's settings, such as RADARR for RADARR_URL."""
+def gene(*, container: str, prefix: str, app_port: int, queue: bool = True) -> Gene:
+    """`prefix` starts scraparr's settings, such as RADARR for RADARR_URL.
+
+    Without `queue`, for an app that downloads nothing, there are no queue gauges.
+    """
 
     # Started once the app answers. Before that it would only fail.
     def exporter(api: ArrApi) -> Desired:
@@ -52,8 +55,8 @@ def gene(*, container: str, prefix: str, app_port: int) -> Gene:
 
     return Gene(
         name="arr_exporter",
-        observe=decide.queue,
-        decide=(exporter, gauges),
+        observe=decide.queue if queue else (),
+        decide=(exporter, gauges) if queue else exporter,
         offers=(
             Offer(endpoint=METRICS, create=metrics, options=("extended-alert-rules",)),
             Offer(endpoint=DASHBOARDS, create=dashboards),
