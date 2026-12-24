@@ -111,8 +111,29 @@ def pod_parts(
         _put(patch, part, remove=False)
     for part in leftover:
         _put(patch, part, remove=True)
+    _keep_order(patch, template)
     kube.patch(*STATEFUL_SET, me.app, me.model, {"spec": {"template": patch}})
     return True
+
+
+def _keep_order(patch: dict[str, Any], template: Mapping[str, Any]) -> None:
+    """Keep the containers that were there first, and add new ones after them.
+
+    A strategic merge patch puts new list items first otherwise, and Juju reads the storage
+    it attached from whichever container comes first, which must stay its own charm
+    container: behind a sidecar, Juju takes its storage for unattached.
+    """
+    spec = patch.get("spec") or {}
+    current = template.get("spec") or {}
+    for field in ("containers", "initContainers"):
+        if field not in spec:
+            continue
+        removed = {item["name"] for item in spec[field] if item.get("$patch") == "delete"}
+        names = [item["name"] for item in current.get(field) or ()]
+        names += [item["name"] for item in spec[field] if item["name"] not in names]
+        spec[f"$setElementOrder/{field}"] = [
+            {"name": name} for name in names if name not in removed
+        ]
 
 
 _LISTS = {"volume": "volumes", "container": "containers", "init-container": "initContainers"}
