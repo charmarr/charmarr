@@ -105,6 +105,7 @@ def test_an_ini_that_sabnzbd_reformatted_is_not_rewritten(sab: Sabnzbd) -> None:
         ("", ("sabnzbd", "localhost")),
         ("a.org, b.org", ("sabnzbd", "localhost", "a.org", "b.org")),
         ("*", ("*",)),
+        ("a.org\nlog_level = 2", ("sabnzbd", "localhost", "a.org", "log_level", "=", "2")),
     ],
 )
 def test_host_whitelist(extra: str, expected: tuple[str, ...]) -> None:
@@ -321,3 +322,8 @@ def test_edit_removes_a_key_and_ignores_one_that_is_missing() -> None:
 
 def test_edit_adds_keys_before_the_blank_lines_that_end_the_section() -> None:
     assert ini.edit("[misc]\na = 1\n\n[x]\n", {"b": "2"}) == "[misc]\na = 1\nb = 2\n\n[x]\n"
+
+
+def test_an_ini_value_on_two_lines_is_refused() -> None:
+    with pytest.raises(ValueError, match="one line"):
+        ini.edit("[misc]\n", {"host_whitelist": "a\nb = c"})

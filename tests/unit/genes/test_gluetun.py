@@ -148,6 +148,11 @@ def test_bad_config_leaves_the_pod_alone() -> None:
         ({"custom_overrides": "[1]"}, "custom-overrides: custom-overrides must be a JSON object"),
         ({"custom_overrides": "{", "cluster_cidrs": ""}, "custom-overrides:"),
         ({"custom_overrides": '{"A": "1"}', "cluster_cidrs": ""}, "cluster-cidrs config is"),
+        ({"cluster_cidrs": "10.1.0.0/16$(reboot)"}, "cluster-cidrs must be"),
+        (
+            {"custom_overrides": '{"A": "1"}', "cluster_cidrs": "10.1.0.0/16 x"},
+            "cluster-cidrs must",
+        ),
     ],
 )
 def test_config_blocks(changes: dict[str, Any], reason: str) -> None:

@@ -15,7 +15,7 @@ from arrna.effects import (
     WriteFile,
 )
 from genes.gluetun.facts import GluetunSettings, VpnConfig
-from genes.vpn_gateway.facts import ApiServer, GatewayNetwork
+from genes.vpn_gateway.facts import ApiServer, GatewayNetwork, split_cidrs
 
 CONTAINER = "gluetun"
 EXPORTER = "gluetun-exporter"
@@ -35,6 +35,11 @@ def config(settings: GluetunSettings) -> VpnConfig | Blocked:
     provider = settings.vpn_provider.strip().lower()
     secret = settings.wireguard_private_key_secret
     key = secret.content.get(KEY) if secret else None
+    try:
+        split_cidrs(cidrs)
+    except ValueError:
+        # The value reaches shell scripts in privileged containers.
+        return Blocked(reason="cluster-cidrs must be a comma-separated list of CIDRs")
     if overrides:
         if not cidrs:
             return Blocked(reason="cluster-cidrs config is required")

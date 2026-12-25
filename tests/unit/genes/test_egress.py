@@ -136,3 +136,22 @@ def test_unsafe_mode_runs_the_app_without_a_gateway_and_takes_the_kill_switch_aw
     assert client.running()
     assert CONFIG not in client.kube.objects
     assert not any(c["name"] == "vpn-route-init" for c in client.pod().get("initContainers") or [])
+
+
+def test_a_gateway_not_ready_yet_does_not_start_an_unguarded_app() -> None:
+    client = Client()
+    client.gateway = ""
+
+    client.settle()
+
+    assert not client.running()
+
+
+def test_a_guarded_app_keeps_running_while_the_gateway_data_is_not_ready() -> None:
+    client = Client()
+    client.settle()
+    client.gateway = ""
+
+    client.settle()
+
+    assert client.running()

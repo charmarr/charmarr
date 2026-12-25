@@ -50,10 +50,10 @@ def new_key() -> SabKey:
 
 def host_whitelist(app: str, extra: str) -> str:
     """The hosts SABnzbd answers to: itself and localhost, and the ones the user adds."""
-    extra = extra.strip()
-    if extra == "*":
+    hosts = extra.replace(",", " ").split()
+    if hosts == ["*"]:
         return "*"
-    return ", ".join([app, "localhost", *([extra] if extra else [])])
+    return ", ".join([app, "localhost", *hosts])
 
 
 def sab_api(key: SabKey, http: Http) -> SabApi | Unknown:

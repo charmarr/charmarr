@@ -3,7 +3,7 @@
 
 import hashlib
 
-from arrna import Absent, Blocked, Desired, Identity, Peers, Waiting
+from arrna import Absent, Blocked, Desired, Identity, Peers, Unknown, Waiting
 from arrna.contract import AnyEffect
 from arrna.effects import KubeObject, Metrics, MetricSample, PodPart, Publish
 from genes.vpn_client import kill_switch
@@ -191,6 +191,19 @@ def egress(peers: Peers[VpnGatewayData], settings: EgressSettings) -> EgressAllo
     if settings.unsafe_mode:
         return EgressAllowed(through_vpn=False)
     return Blocked(reason=UNPROTECTED)
+
+
+def guarded_egress(
+    peers: Peers[VpnGatewayData], settings: EgressSettings, state: KillSwitchState
+) -> EgressAllowed | Blocked | Unknown:
+    """As `egress`, but a gateway not ready yet lets the app run only in a pod that is guarded.
+
+    A new pod gets its firewall only from a ready gateway, so it would start without one.
+    """
+    allowed = egress(peers, settings)
+    if peers.pending and not peers.ready and not state.pod_guarded:
+        return Unknown(reason="Waiting for the VPN gateway")
+    return allowed
 
 
 def unsafe_mode_gauge(settings: EgressSettings) -> Desired:
