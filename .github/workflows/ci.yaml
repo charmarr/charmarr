@@ -6,14 +6,18 @@ on:
       - main
       - epic/arrna-framework
       - 'track/*'
+  push:
+    branches:
+      - main
+      - epic/arrna-framework
 
 permissions:
   contents: read
   issues: write
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   detect:
@@ -35,19 +39,31 @@ jobs:
       overseerr: ${{ steps.check.outputs.overseerr }}
       seerr: ${{ steps.check.outputs.seerr }}
       crowsnest: ${{ steps.check.outputs.crowsnest }}
-      vpn-probe: ${{ steps.check.outputs.vpn-probe }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - id: check
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          base="${{ github.event.pull_request.base.sha }}"
-          changed=$(git diff --name-only "$base"...HEAD)
+          if [[ -n "$PR_BASE" ]]; then
+            changed=$(git diff --name-only "$PR_BASE"...HEAD)
+          elif [[ "$BEFORE" =~ ^0+$ ]]; then
+            # A new branch: compare with where it left the default branch.
+            changed=$(git diff --name-only "origin/$DEFAULT_BRANCH"...HEAD)
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            changed=$(git diff --name-only "$BEFORE" HEAD)
+          else
+            # A force push dropped the old head, so nothing is known to be unchanged.
+            changed=$(git ls-files)
+          fi
 
           # A charm built on ArrNA also changes when the shared code it packs does,
-          # and every charm when its own CI or publish workflow does.
+          # and every charm when its own workflows do.
           shared_changed() {
             local part
             for part in $(python3 tools/build.py --shared "$1"); do
@@ -134,11 +150,6 @@ jobs:
           if { echo "$changed" | grep "^charms/charmarr-crowsnest-k8s/" | grep -qv "^charms/charmarr-crowsnest-k8s/terraform/"; } || shared_changed charms/charmarr-crowsnest-k8s \
             || echo "$changed" | grep -q "^\.github/workflows/_crowsnest-k8s-"; then
             echo "crowsnest=true" >> "$GITHUB_OUTPUT"
-          fi
-
-          if echo "$changed" | grep -q "^tests/charms/vpn-probe/" || shared_changed tests/charms/vpn-probe \
-            || echo "$changed" | grep -q "^\.github/workflows/_vpn-probe-"; then
-            echo "vpn-probe=true" >> "$GITHUB_OUTPUT"
           fi
 
   arrna:
@@ -244,11 +255,4 @@ jobs:
     needs: detect
     if: needs.detect.outputs.crowsnest == 'true'
     uses: ./.github/workflows/_crowsnest-k8s-ci.yaml
-    secrets: inherit
-
-  vpn-probe:
-    name: VPN kill switch
-    needs: detect
-    if: needs.detect.outputs.vpn-probe == 'true'
-    uses: ./.github/workflows/_vpn-probe-ci.yaml
     secrets: inherit

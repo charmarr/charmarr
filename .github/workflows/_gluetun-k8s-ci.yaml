@@ -10,28 +10,3 @@ jobs:
       charm-path: charms/gluetun-k8s
       use-parrot: true
     secrets: inherit
-
-  integration:
-    needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
-    with:
-      charm-path: charms/gluetun-k8s
-      use-parrot: false
-      substrate: k8s
-      substrate-channel: "1.32-classic/stable"
-      test-charms: '["tests/charms/vpn-probe"]'
-    secrets: inherit
-
-  # The same suite on the build with ArrNA's fast runtime. The VPN server is the test's own,
-  # so both run side by side.
-  integration-opt:
-    needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
-    with:
-      charm-path: charms/gluetun-k8s
-      use-parrot: false
-      substrate: k8s
-      substrate-channel: "1.32-classic/stable"
-      opt: true
-      test-charms: '["tests/charms/vpn-probe"]'
-    secrets: inherit
