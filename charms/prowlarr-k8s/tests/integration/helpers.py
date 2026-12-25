@@ -6,6 +6,7 @@
 import functools
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -87,13 +88,28 @@ def get(juju: jubilant.Juju, url: str) -> tuple[int, Any]:
 
 
 def ingress_url(juju: jubilant.Juju, unit: str) -> str:
-    """The URL the ingress gave the unit. Traefik gives it only once it has an address of its own."""
+    """The URL the ingress gave the unit, once Traefik routes it.
+
+    Traefik gives the URL only once it has an address of its own, and answers 503 for a few
+    seconds after, until it has loaded the route.
+    """
     for _ in range(100):
         try:
-            return relation_data(juju, unit, "ingress", "ingress")["url"].rstrip("/")
+            url = relation_data(juju, unit, "ingress", "ingress")["url"].rstrip("/")
+            break
         except AssertionError:
             time.sleep(3)
-    return relation_data(juju, unit, "ingress", "ingress")["url"].rstrip("/")
+    else:
+        url = relation_data(juju, unit, "ingress", "ingress")["url"].rstrip("/")
+    for _ in range(30):
+        done = juju.exec(
+            "curl", "-s", "-o", "/dev/null", "--max-time", "10", "-w", "%{http_code}",
+            shlex.quote(url), unit=unit,
+        )  # fmt: skip
+        if done.stdout.strip() != "503":
+            break
+        time.sleep(2)
+    return url
 
 
 def relation_data(juju: jubilant.Juju, unit: str, endpoint: str, key: str) -> dict[str, Any]:
