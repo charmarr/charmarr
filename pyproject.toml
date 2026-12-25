@@ -22,6 +22,12 @@ dev = [
     "pyyaml>=6.0",
     "jubilant>=1.6",
 ]
+integration = [
+    "pytest>=8.0",
+    "pytest-jubilant<2",
+    "jubilant>=1.6",
+    "pyyaml>=6.0",
+]
 
 [tool.ruff]
 line-length = 99
