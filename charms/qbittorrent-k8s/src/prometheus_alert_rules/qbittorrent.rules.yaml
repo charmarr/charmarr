@@ -1,23 +1,8 @@
 groups:
   - name: qbittorrent.health
     rules:
-      - alert: QbittorrentScrapeAPIFailing
-        expr: up{service="qbittorrent"} == 0
-        for: 5m
-        labels:
-          severity: warning
-          component: qbittorrent
-        annotations:
-          summary: qbittorrent-exporter cannot reach qBittorrent API on {{ $labels.juju_unit }}
-          description: |
-            The exporter inside the pod can no longer authenticate against
-            qBittorrent's API. Typical causes: qBittorrent workload crashed,
-            credential drift between the Juju secret and qBittorrent's stored
-            password hash, or the workload container is unhealthy. Check
-            `juju status` and `kubectl logs -c qbittorrent <pod>`.
-
       - alert: QbittorrentExporterDown
-        expr: up{job=~".*qbittorrent.*"} == 0
+        expr: up{juju_charm="qbittorrent-k8s"} == 0
         for: 5m
         labels:
           severity: critical
@@ -26,8 +11,10 @@ groups:
           summary: qbittorrent-exporter sidecar unreachable on {{ $labels.juju_unit }}
           description: |
             Prometheus cannot scrape the exporter's `/metrics` endpoint. The
-            sidecar container is likely dead, or the pod's metrics port (8090)
-            is not exposed. Check `kubectl logs -c qbittorrent-exporter <pod>`.
+            sidecar container is likely dead, the pod's metrics port (8090)
+            is not exposed, or the exporter cannot reach qBittorrent's API
+            (it then answers 503). Check `kubectl logs -c qbittorrent-exporter <pod>`
+            and `kubectl logs -c qbittorrent <pod>`.
 
   - name: qbittorrent.torrents
     rules:
@@ -84,3 +71,24 @@ groups:
             Sustained low share ratio. Private trackers will rate-limit or ban
             accounts under their minimum ratio. Increase per-torrent ratio
             limits or seed longer before removing.
+
+  - name: qbittorrent.vpn
+    rules:
+      - alert: CharmarrDownloadClientUnsafeNoVpn
+        expr: |
+          charmarr_unsafe_mode_enabled == 1
+          and on (juju_unit) charmarr_relation_bound{relation="vpn-gateway"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: qbittorrent
+        annotations:
+          summary: |
+            {{ $labels.juju_application }} is in unsafe-mode but has no VPN gateway bound
+          description: |
+            Download client {{ $labels.juju_application }} has
+            `unsafe-mode=true` AND no `vpn-gateway` relation. Traffic is
+            leaving the pod without the VPN tunnel, exposing the operator's
+            real IP. Either wire `juju relate
+            {{ $labels.juju_application }} gluetun` or set
+            `unsafe-mode=false` to block the traffic.

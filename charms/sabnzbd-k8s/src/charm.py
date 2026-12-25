@@ -38,7 +38,7 @@ RECIPE = (
     # decision, so removing the relation never takes the firewall away while
     # SABnzbd keeps running.
     vpn_client.gene(kill_switch=True, required=True),
-    # charmarr_unsafe_mode_enabled, for crowsnest's alert on downloads outside the VPN.
+    # charmarr_unsafe_mode_enabled, for the alert on downloads outside the VPN.
     vpn_client.UNSAFE_MODE_GAUGE,
     # SABnzbd itself: the API key in a Juju secret, the keys of sabnzbd.ini the
     # charm owns, the service, the download folders, a category for each media

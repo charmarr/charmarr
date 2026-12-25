@@ -38,7 +38,7 @@ RECIPE = (
     # Tells Kubernetes when qBittorrent answers. Runs on every unit, though only the leader
     # runs qBittorrent.
     qbittorrent.READINESS,
-    # Reports whether `unsafe-mode` is on, so crowsnest can alert on it.
+    # Reports whether `unsafe-mode` is on, for the alert on downloads outside the VPN.
     vpn_client.UNSAFE_MODE_GAUGE,
     # Reports which of these relations are bound. Crowsnest alerts when a required one is
     # missing.

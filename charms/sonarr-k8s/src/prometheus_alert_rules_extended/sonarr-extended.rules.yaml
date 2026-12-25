@@ -61,7 +61,7 @@ groups:
   - name: sonarr.reliability.extended
     rules:
       - alert: SonarrSidecarFlapping
-        expr: changes(up{service="sonarr"}[1h]) > 6
+        expr: changes(scraparr_services_up{scraparr_services="sonarr"}[1h]) > 6
         labels:
           severity: warning
           component: sonarr

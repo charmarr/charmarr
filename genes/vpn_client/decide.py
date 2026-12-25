@@ -207,7 +207,7 @@ def guarded_egress(
 
 
 def unsafe_mode_gauge(settings: EgressSettings) -> Desired:
-    """Lets crowsnest alert when `unsafe-mode` is on and no gateway is related."""
+    """Lets the charm alert when `unsafe-mode` is on and no gateway is related."""
     return Desired.of(
         Metrics(
             name="charmarr_unsafe_mode_enabled",

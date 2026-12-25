@@ -266,14 +266,14 @@ def test_asks_the_ingress_for_the_graph_port_at_its_root(crowsnest: Crowsnest) -
     assert json.loads(asked["strip-prefix"]) is True
 
 
-def test_ships_the_fleet_alert_rules(crowsnest: Crowsnest) -> None:
+def test_ships_only_the_generic_host_alert_rules(crowsnest: Crowsnest) -> None:
     prometheus = testing.Relation("metrics-endpoint", remote_app_name="prometheus")
 
     state = crowsnest.reconcile(crowsnest.state(prometheus))
 
     published = json.loads(state.get_relation(prometheus.id).local_app_data["alert_rules"])
     alerts = {rule["alert"] for group in published["groups"] for rule in group["rules"]}
-    assert len(alerts) >= 5
+    assert alerts == {"HostDown", "HostMetricsMissing"}
 
 
 def test_ships_the_fleet_dashboard(crowsnest: Crowsnest) -> None:

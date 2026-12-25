@@ -57,3 +57,24 @@ groups:
             hour straight. The queue is backed up beyond what the current
             download rate can handle. Investigate throughput or thin the
             queue (cancel low-priority jobs).
+
+  - name: sabnzbd.vpn
+    rules:
+      - alert: CharmarrDownloadClientUnsafeNoVpn
+        expr: |
+          charmarr_unsafe_mode_enabled == 1
+          and on (juju_unit) charmarr_relation_bound{relation="vpn-gateway"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: sabnzbd
+        annotations:
+          summary: |
+            {{ $labels.juju_application }} is in unsafe-mode but has no VPN gateway bound
+          description: |
+            Download client {{ $labels.juju_application }} has
+            `unsafe-mode=true` AND no `vpn-gateway` relation. Traffic is
+            leaving the pod without the VPN tunnel, exposing the operator's
+            real IP. Either wire `juju relate
+            {{ $labels.juju_application }} gluetun` or set
+            `unsafe-mode=false` to block the traffic.

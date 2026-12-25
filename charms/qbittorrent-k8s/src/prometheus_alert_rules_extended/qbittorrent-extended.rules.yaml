@@ -32,7 +32,7 @@ groups:
   - name: qbittorrent.reliability.extended
     rules:
       - alert: QbittorrentSidecarFlapping
-        expr: changes(up{service="qbittorrent"}[1h]) > 6
+        expr: changes(up{juju_charm="qbittorrent-k8s"}[1h]) > 6
         labels:
           severity: warning
           component: qbittorrent
