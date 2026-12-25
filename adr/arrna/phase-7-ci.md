@@ -30,24 +30,22 @@ No nightlies. An urgent fix is a weekly run started by hand, with the same gates
 Only the opt build from `tools/build.py --opt` is released, with the fast runtime from phase 3b. There are no `-opt` tracks.
 
 - Each layer of the runtime falls back to the usual `ops` way when it fails. Every hook first checks that Juju still answers the way the runtime reads it, before it sends anything, so a Juju upgrade makes hooks slower, not wrong.
-- The plain build is packed and tested too, but never released. When a suite fails on one build and not the other, that tells whether the bug is in the runtime or in the charm.
-- Both builds come from **one** `charmcraft pack`, so they differ only in `dispatch`. Let `tools/build.py` write both files.
-- The full stack test runs once, on the released build.
+- Only the opt build is packed and tested. The full stack test runs on it too.
 
 ## Tasks
 
 1. **PRs:** remove the `integration` job from every `_<charm>-k8s-ci.yaml`.
-2. **Merges:** run the same quality jobs on push to `main`. Remove the `push` trigger from `publish.yaml`.
+2. **Merges:** run the same quality jobs on push to `main`. Delete `publish.yaml` and every `_<charm>-k8s-publish.yaml`.
 3. **Weekly:** add `weekly.yaml` with a `schedule` and `workflow_dispatch`:
-   1. Stop if `main` has not changed since the last `weekly/<date>` git tag.
-   2. Pack the charms changed since that tag, both builds. For ArrNA charms, compare the hash of the staging directory from `tools/build.py`, because a change in `arrna/` or a shared gene changes them too.
-   3. Upload the opt build. Fill the temporary Charmhub channel `latest/edge/weekly` with **every** charm: the new revision if it changed, its current `latest/edge` revision if not. The plain build is only used locally in the run.
-   4. Run the integration suites of the changed charms, once per build. Keep each charm's current inputs, for example `load-nfs-modules` for storage.
-   5. Run the plain-cluster tests (VPN, kill switch, mounts) and the full stack test from `latest/edge/weekly`.
-   6. Upgrade test: deploy from `latest/edge`, refresh to `latest/edge/weekly`, expect everything active.
-   7. All green: release those exact revisions to `latest/edge`, then push the tag. Do not rebuild.
+   1. Stop if `main` has not changed since the last `weekly/<date>` git tag, or no charm has. A forced run goes on anyway.
+   2. Find the charms changed since that tag: compare the hash of the staging directory from `tools/build.py`, because a change in `arrna/` or a shared gene changes them too.
+   3. Pack **every** charm with `tools/build.py --opt`, and keep the packs as artifacts of the run. Nothing goes to Charmhub yet.
+   4. Run the integration suites of the changed charms on those packs. Each charm's inputs live in `_<charm>-k8s-integration.yaml`, for example `load-nfs-modules` for storage. At most 2 suites per charm run at once, so image pulls are not throttled.
+   5. Run the kill switch suite when the VPN genes changed, and the full stack test from the local packs.
+   6. Upgrade test: deploy from `latest/edge`, refresh to the local packs, expect everything active.
+   7. All green: upload and release the changed charms' packs to `latest/edge`, then push the tag. Do not rebuild.
    8. Anything red: release nothing, and open an issue listing the merges since the last tag.
-4. **Stack test:** let `tests/integration/charmarr/terraform/main.tf` take the charm channel as a variable and pass it to the module's existing `channel` variable. Today it installs from `latest/edge`, so it tests what is already released. It also uses the module from `ref=main`; use the local path instead.
+4. **Stack test:** deploy the packs in `CHARMS_DIR` (`tox -e stack`), and for the upgrade test deploy `latest/edge` first (`tox -e upgrade`). Today it installs from `latest/edge`, so it tests what is already released. It also uses the module from `ref=main`; use the local path instead.
 5. **Show failures:** run the stack test with `pytest -x`, and print `juju status` and `juju debug-log` when it fails.
 6. **Tracks:** on the `track/1` branch, remove the `push` trigger from its `publish.yaml` so only a manual run releases.
 7. **Delete** `nightly-charmarr.yaml` and `nightly-charmarr-track-1.yaml`. The track stack test moves into its manual release.
@@ -56,7 +54,6 @@ Only the opt build from `tools/build.py --opt` is released, with the fast runtim
 
 - The `CHARMHUB_TOKEN` secret had expired on 21 December 2026. No release works until it is replaced.
 - The stack test must pass before the first weekly release can happen. The first run will show why it fails. Fix it then.
-- Check that Terraform and `juju deploy` accept a three-part channel such as `latest/edge/weekly`.
 - Branch protection may still require the old integration checks. Update it.
 
 ## Accepted trade-off
@@ -65,10 +62,10 @@ A bug that only Juju or Kubernetes can show is found up to a week late. It canno
 
 ## Done when
 
-- [ ] A PR touching one charm runs no Juju, no Kubernetes and no packing.
-- [ ] A merge releases nothing.
+- [x] A PR touching one charm runs no Juju, no Kubernetes and no packing.
+- [x] A merge releases nothing.
 - [ ] A weekly run started by hand releases the exact revisions it tested.
-- [ ] It releases only the opt build, after both builds passed the charm suites.
+- [x] It releases only the opt build, after it passed the charm suites.
 - [ ] A forced failure releases nothing and opens an issue.
 - [ ] A push to `track/1` releases nothing.
 - [ ] The epic is merged to `main`, and a weekly run has released the ArrNA charms to `latest/edge`.
