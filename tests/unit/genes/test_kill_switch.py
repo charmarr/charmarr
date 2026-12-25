@@ -2,6 +2,8 @@
 # See LICENSE file for licensing details.
 
 import json
+import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -102,7 +104,29 @@ def test_the_firewall_is_up_before_the_routes_change(client: Client) -> None:
 
     command = client.init_command()
     assert command.startswith("/bin/sh -eu /config/killswitch.sh\n")
-    assert command.endswith("exec /bin/client_init.sh\n")
+    assert command.index("killswitch.sh") < command.index("/bin/client_init.sh")
+
+
+def test_the_init_waits_for_a_gateway_that_is_not_ready_yet(
+    client: Client, tmp_path: Path
+) -> None:
+    client.run()
+    init = client.init_command().split("\n", 1)[1]
+    # Fails twice, as when the gateway's pod restarts, then gets through.
+    fake = tmp_path / "client_init.sh"
+    fake.write_text(
+        f"#!/bin/sh\necho try >> {tmp_path}/tries\n[ $(wc -l < {tmp_path}/tries) -ge 3 ]\n"
+    )
+    fake.chmod(0o755)
+    script = init.replace("/bin/client_init.sh", str(fake)).replace("sleep 5", "true")
+    script = script.replace("ip route show default", "echo default").replace(
+        "cp /usr/bin/dig", "true"
+    )
+
+    done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, timeout=10)
+
+    assert done.returncode == 0, done.stderr
+    assert (tmp_path / "tries").read_text().count("try") == 3
 
 
 def test_old_policies_stay_until_the_pod_has_the_firewall(client: Client) -> None:
