@@ -64,6 +64,8 @@ class FakeProwlarr:
         self.broken: set[tuple[str, str]] = set()
         self.proxy_update_status = 202
         self.proxy_update_attempts = 0
+        self.timed_out_posts = 0
+        self._saving: list[dict[str, Any]] = []
         self.paths: list[str] = []
         self._ids = iter(range(1, 1000))
 
@@ -112,6 +114,14 @@ class FakeProwlarr:
             case "GET", ["indexerProxy"]:
                 return _ok(list(self.proxies.values()))
             case "POST", ["indexerProxy"]:
+                # A slow save lands only after the charm has looked again.
+                for slow in self._saving:
+                    self._add(self.proxies, slow)
+                self._saving.clear()
+                if self.timed_out_posts:
+                    self.timed_out_posts -= 1
+                    self._saving.append(body)
+                    raise PortError("No answer from localhost:9696 (ReadTimeout)")
                 return _ok(self._add(self.proxies, body))
             case "PUT", ["indexerProxy", number]:
                 self.proxy_update_attempts += 1
