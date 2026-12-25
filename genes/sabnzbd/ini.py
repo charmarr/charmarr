@@ -25,6 +25,9 @@ def normal(value: str) -> tuple[str, ...]:
 
 def edit(content: str | None, wanted: Mapping[str, str | None]) -> str:
     """Return the content with these `[misc]` keys. A value of None removes the key."""
+    for key, value in wanted.items():
+        if value is not None and any(c in value for c in "\r\n"):
+            raise ValueError(f"{key}: a value must be on one line")
     lines = (content or "").splitlines()
     changed = False
     start = next(
