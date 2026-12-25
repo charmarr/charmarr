@@ -12,6 +12,7 @@ import pytest
 import yaml
 from ops import testing
 
+import arrna.juju._charm as adapter
 import arrna.juju.ports as real
 from _toy import RECIPE
 from arrna.juju import charm_class
@@ -34,6 +35,7 @@ class Toy:
         self.process = FakeProcess()
         self.slept: list[float] = []
         monkeypatch.setattr(time, "sleep", self.slept.append)
+        monkeypatch.setattr(adapter, "STOP_MARKERS", tmp_path)
         monkeypatch.setattr(real, "RealHttp", lambda: self.http)
         monkeypatch.setattr(real, "RealKube", lambda: self.kube)
         monkeypatch.setattr(real, "LocalProcess", lambda folder, unit: self.process)

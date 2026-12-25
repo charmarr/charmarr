@@ -7,6 +7,7 @@ import logging
 import os
 import time
 from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
 from typing import Any, ClassVar
 
 import ops
@@ -19,12 +20,15 @@ from arrna.juju.ports import preload, real_ports
 from arrna.juju.runtime.warm import ADDRESS, serve
 from arrna.juju.secrets import JujuSecrets
 from arrna.juju.status import statuses
-from arrna.ports import Memory
+from arrna.ports import Kube, Memory, PortError
 
 logger = logging.getLogger(__name__)
 
-# Seconds a hook waits for Kubernetes to replace a pod it changed. Usually under a second.
+# Seconds a hook waits for the restart to cancel it. Kubernetes may take a while to get to
+# the pod when many apps change at once; a hook that gives up first leaves the next one to fail.
 RESTART_WAIT = 60
+# The pod's own /tmp: a replacement pod starts without the marker.
+STOP_MARKERS = Path("/tmp")
 
 type PlainAction = Callable[[ops.CharmBase, ops.ActionEvent], None]
 
@@ -117,15 +121,43 @@ class _ArrnaCharm(ops.CharmBase):
             logger.info("The application is being removed, leaving everything as it is")
             self._leaving = True
             return
+        # Asked first: once this hook changes the pod, Kubernetes marks it for deletion at once.
+        terminating = self._terminating()
         report = self._run(rotate=self._due_for_rotation(event))
-        if report.pod_outdated:
-            # Juju reruns a hook the restart kills. But if the restart catches the agent between
-            # two hooks, it records the next one as failed. So this hook waits to be killed.
-            logger.info("Waiting for Kubernetes to replace this pod")
-            time.sleep(RESTART_WAIT)
+        if report.pod_outdated and not terminating:
+            self._wait_for_restart()
+
+    def _wait_for_restart(self) -> None:
+        """Juju reruns a hook only if it is still running when the agent is told to stop. A
+        hook that ends first lets Juju start the next one, which then counts as failed.
+
+        A hook that starts after `stop`, or in a pod already being deleted, must not wait: it
+        would outlast the grace period and be killed, which counts as failed too.
+        """
+        if self._leaving or self._stopped():
+            return
+        logger.info("Waiting for Kubernetes to replace this pod")
+        time.sleep(RESTART_WAIT)
+
+    def _stop_marker(self) -> Path:
+        return STOP_MARKERS / f"arrna-stopped-{self.unit.name.replace('/', '-')}"
+
+    def _stopped(self) -> bool:
+        return self._stop_marker().exists()
+
+    def _terminating(self) -> bool:
+        try:
+            pod = self._ports()[Kube].get(
+                "v1", "Pod", self._me.unit.replace("/", "-"), self._me.model
+            )
+        except PortError:
+            return False
+        return not pod or bool(pod.get("metadata", {}).get("deletionTimestamp"))
 
     def _on_stop(self, _: ops.StopEvent) -> None:
         self._leaving = True
+        # Hooks run in separate processes, so later ones learn of the stop from this file.
+        self._stop_marker().touch()
 
     def _on_remove(self, _: ops.RemoveEvent) -> None:
         self._leaving = True

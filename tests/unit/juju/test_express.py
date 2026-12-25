@@ -38,16 +38,62 @@ def test_first_hook_patches_the_pod_and_the_next_one_goes_active(toy: Toy) -> No
     state = toy.run(toy.context.on.config_changed(), toy.state())
     assert state.unit_status == testing.WaitingStatus("Waiting for the pod to restart")
     assert len(toy.kube.patches) == 1
-    assert toy.slept == [RESTART_WAIT], "the hook must wait for the restart to kill it"
+    assert sum(toy.slept) == RESTART_WAIT, "the hook must wait for the restart to kill it"
 
     toy.kube.restart_pod("toy")
     state = toy.run(toy.context.on.update_status(), state)
-    assert toy.slept == [RESTART_WAIT], "a current pod must not wait"
+    assert sum(toy.slept) == RESTART_WAIT, "a current pod must not wait"
 
     assert state.unit_status == testing.ActiveStatus("Serving hello")
     assert state.opened_ports == {testing.TCPPort(8080)}
     assert web(state).service_statuses["web"] == ops.pebble.ServiceStatus.ACTIVE
     assert (toy.config / "key").read_text() == key(state)
+
+
+def test_a_hook_waits_even_once_its_own_change_starts_the_deletion(
+    toy: Toy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def kubernetes_deletes(seconds: float) -> None:
+        toy.slept.append(seconds)
+        toy.kube.objects["Pod", "toy-0"]["metadata"]["deletionTimestamp"] = "2026-12-25T00:00Z"
+
+    monkeypatch.setattr(adapter.time, "sleep", kubernetes_deletes)
+    patch = toy.kube.patch
+
+    def deleted_once_patched(*args: Any, **kwargs: Any) -> Any:
+        toy.kube.objects["Pod", "toy-0"]["metadata"]["deletionTimestamp"] = "2026-12-25T00:00Z"
+        return patch(*args, **kwargs)
+
+    monkeypatch.setattr(toy.kube, "patch", deleted_once_patched)
+
+    toy.run(toy.context.on.config_changed(), toy.state())
+
+    assert sum(toy.slept) == RESTART_WAIT
+
+
+def test_a_hook_in_a_pod_being_deleted_never_waits(toy: Toy) -> None:
+    toy.kube.objects["Pod", "toy-0"]["metadata"]["deletionTimestamp"] = "2026-12-25T00:00Z"
+
+    toy.run(toy.context.on.config_changed(), toy.state())
+
+    assert len(toy.kube.patches) == 1
+    assert toy.slept == []
+
+
+def test_hooks_after_stop_never_wait(toy: Toy) -> None:
+    toy.run(toy.context.on.stop(), toy.state())
+
+    toy.run(toy.context.on.config_changed(), toy.state())
+
+    assert toy.slept == []
+
+
+def test_a_unit_that_stopped_never_waits(toy: Toy) -> None:
+    with toy.context(toy.context.on.stop(), toy.state()) as manager:
+        manager.run()
+        manager.charm._wait_for_restart()  # type: ignore[attr-defined]
+
+    assert toy.slept == []
 
 
 def test_a_hook_without_news_writes_nothing(toy: Toy) -> None:
