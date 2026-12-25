@@ -2,7 +2,7 @@
 
 **Suggested model:** Opus 5.5: process handling and an undocumented protocol.
 
-**Goal:** every charm built with ArrNA can be fast without doing anything for it. No gene, recipe or `charm.py` mentions this runtime. Users opt in by choosing an `-opt` track, see phase 7.
+**Goal:** every charm built with ArrNA can be fast without doing anything for it. No gene, recipe or `charm.py` mentions this runtime. Released charms use it, see phase 7.
 
 **Needs:** `arrna/juju/` from phase 3 and the numbers in `phase-1-findings.md`.
 
