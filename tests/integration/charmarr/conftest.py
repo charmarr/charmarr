@@ -1,44 +1,48 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-"""Pytest configuration for charmarr module integration tests."""
+"""One model per test module, from pytest-jubilant. On a failure, what the model looked like."""
 
-import logging
 import os
+from collections.abc import Generator
 from pathlib import Path
-from typing import Generator
 
 import jubilant
 import pytest
 
-from charmarr_lib.testing import TFManager
+from tests.integration.charmarr.helpers import dump
 
-pytest_plugins = [
-    "pytest_jubilant",
-    "tests.integration.charmarr.steps.charmarr_steps",
-]
-
-TERRAFORM_DIR = Path(__file__).parent / "terraform"
-logger = logging.getLogger(__name__)
+MODEL = pytest.StashKey[jubilant.Juju]()
 
 
 @pytest.fixture(scope="module")
-def tf_manager() -> Generator[TFManager, None, None]:
-    """TFManager for the charmarr terraform module."""
-    logger.info("Initializing TFManager...")
-    manager = TFManager(TERRAFORM_DIR)
-    logger.info("Running terraform init...")
-    manager.init()
-    logger.info("TFManager ready")
-    yield manager
+def juju(juju: jubilant.Juju, request: pytest.FixtureRequest) -> jubilant.Juju:
+    """pytest-jubilant hides add-model's errors, so the model may be missing. Make it, or fail."""
+    try:
+        juju.cli("show-model", juju.model or "", include_model=False)
+    except jubilant.CLIError:
+        juju.add_model(juju.model or "")
+    request.config.stash[MODEL] = juju
+    return juju
 
 
-@pytest.fixture(scope="module")
-def tf_env(juju: jubilant.Juju) -> dict:
-    """Environment variables for terraform apply."""
-    logger.info(f"Using juju model: {juju.model}")
-    env = os.environ.copy()
-    env["TF_VAR_model_uuid"] = juju.show_model().model_uuid
-    if wg_key := os.environ.get("WIREGUARD_PRIVATE_KEY"):
-        env["TF_VAR_wireguard_private_key"] = wg_key
-    return env
+@pytest.fixture(scope="session")
+def packs() -> Path:
+    found = os.environ.get("CHARMS_DIR")
+    assert found, "CHARMS_DIR names no directory of packed charms"
+    return Path(found)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: pytest.Item,
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report = yield
+    juju = item.config.stash.get(MODEL, None)
+    if report.failed and juju:
+        try:
+            found = dump(juju)
+        except jubilant.CLIError as e:
+            found = f"could not read the model: {e}"
+        report.sections.append(("juju status and debug-log", found))
+    return report
