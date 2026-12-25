@@ -117,13 +117,15 @@ class FakeSeerr:
     ) -> httpx.Response:
         parts = path.strip("/").split("/")
         match method, path:
-            case "GET", "/settings/jellyfin/library":
-                if "enable" in params:
-                    self.enabled = [i for i in params["enable"].split(",") if i]
-                    return _json(200, [])
+            case "POST", "/settings/jellyfin/library/sync":
                 if not self.jellyfin_libraries:
                     return _json(404, {})
                 return _json(200, self.jellyfin_libraries)
+            case "PUT", _ if parts[:3] == ["settings", "jellyfin", "library"] and len(parts) == 4:
+                if body != {"enabled": True}:
+                    return _json(400, {})
+                self.enabled.append(parts[3])
+                return _json(200, {})
             case "POST", "/settings/initialize":
                 self.initialized = True
                 return _json(200, {"initialized": True})

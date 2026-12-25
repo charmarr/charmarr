@@ -81,19 +81,16 @@ class Seerr:
 
     def sync_jellyfin_libraries(self) -> list[dict[str, Any]]:
         """Seerr answers 404 when Jellyfin has no libraries, which is an ordinary state."""
-        response = self.send(
-            "GET", "/settings/jellyfin/library", query={"sync": "true"}, timeout=SLOW
-        )
+        response = self.send("POST", "/settings/jellyfin/library/sync", timeout=SLOW)
         if response.status == 404:
             return []
         if response.status >= 400:
-            raise PortError(f"GET /settings/jellyfin/library answered {response.status}")
+            raise PortError(f"POST /settings/jellyfin/library/sync answered {response.status}")
         found = response.data() if response.body else []
         return found if isinstance(found, list) else []
 
-    def enable_jellyfin_libraries(self, ids: list[str]) -> None:
-        """Exactly these libraries are enabled. Any other is disabled."""
-        self.call("GET", "/settings/jellyfin/library", query={"enable": ",".join(ids)})
+    def enable_jellyfin_library(self, library: str) -> None:
+        self.call("PUT", f"/settings/jellyfin/library/{library}", body={"enabled": True})
 
     def initialize(self) -> None:
         self.call("POST", "/settings/initialize")
