@@ -1,0 +1,411 @@
+name: Weekly
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run even if nothing changed since the last weekly tag
+        type: boolean
+        default: false
+      dry-run:
+        description: Test everything, but release nothing and push no tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+      last-tag: ${{ steps.check.outputs.last-tag }}
+      changed: ${{ steps.check.outputs.changed }}
+      storage: ${{ steps.check.outputs.storage }}
+      gluetun: ${{ steps.check.outputs.gluetun }}
+      qbittorrent: ${{ steps.check.outputs.qbittorrent }}
+      sabnzbd: ${{ steps.check.outputs.sabnzbd }}
+      flaresolverr: ${{ steps.check.outputs.flaresolverr }}
+      prowlarr: ${{ steps.check.outputs.prowlarr }}
+      radarr: ${{ steps.check.outputs.radarr }}
+      sonarr: ${{ steps.check.outputs.sonarr }}
+      plex: ${{ steps.check.outputs.plex }}
+      jellyfin: ${{ steps.check.outputs.jellyfin }}
+      seerr: ${{ steps.check.outputs.seerr }}
+      crowsnest: ${{ steps.check.outputs.crowsnest }}
+      vpn-probe: ${{ steps.check.outputs.vpn-probe }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - id: check
+        env:
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          set -euo pipefail
+          # key, directory. The probe is not released, but its suite tests the VPN client genes.
+          charms=(
+            "storage charms/charmarr-storage-k8s"
+            "gluetun charms/gluetun-k8s"
+            "qbittorrent charms/qbittorrent-k8s"
+            "sabnzbd charms/sabnzbd-k8s"
+            "flaresolverr charms/flaresolverr-k8s"
+            "prowlarr charms/prowlarr-k8s"
+            "radarr charms/radarr-k8s"
+            "sonarr charms/sonarr-k8s"
+            "plex charms/plex-k8s"
+            "jellyfin charms/jellyfin-k8s"
+            "seerr charms/seerr-k8s"
+            "crowsnest charms/charmarr-crowsnest-k8s"
+            "vpn-probe tests/charms/vpn-probe"
+          )
+
+          tag="$(git tag --list 'weekly/*' --sort=-creatordate | head -n1)"
+          echo "last-tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ -n "$tag" && "$(git rev-parse "$tag^{commit}")" == "$(git rev-parse HEAD)" && "$FORCE" != "true" ]]; then
+            echo "Nothing merged since $tag"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "changed=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          last="$RUNNER_TEMP/last"
+          if [[ -n "$tag" ]]; then
+            git worktree add --detach "$last" "$tag"
+          fi
+
+          # The staged hash also changes when arrna or a gene the charm packs does.
+          changed="[]"
+          any=false
+          for entry in "${charms[@]}"; do
+            read -r key dir <<< "$entry"
+            new="$(python3 tools/build.py --hash "$dir")"
+            old=""
+            if [[ -n "$tag" && -f "$last/$dir/charmcraft.yaml" && -f "$last/tools/build.py" ]]; then
+              old="$(cd "$last" && python3 tools/build.py --hash "$dir" 2>/dev/null)" || old=""
+            fi
+            if [[ "$new" == "$old" ]]; then
+              continue
+            fi
+            echo "$key changed"
+            echo "$key=true" >> "$GITHUB_OUTPUT"
+            any=true
+            if [[ "$key" != "vpn-probe" ]]; then
+              name="$(yq .name "$dir/charmcraft.yaml")"
+              changed="$(jq -c --arg n "$name" --arg p "$dir" '. + [{name: $n, path: $p}]' <<< "$changed")"
+            fi
+          done
+
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          if [[ "$any" == "true" || "$FORCE" == "true" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No charm changed since $tag"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Every charm, changed or not: the stack test deploys them all.
+  pack:
+    name: Pack (${{ matrix.charm.name }})
+    needs: detect
+    if: needs.detect.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        charm:
+          - { name: charmarr-storage-k8s, path: charms/charmarr-storage-k8s }
+          - { name: gluetun-k8s, path: charms/gluetun-k8s }
+          - { name: qbittorrent-k8s, path: charms/qbittorrent-k8s }
+          - { name: sabnzbd-k8s, path: charms/sabnzbd-k8s }
+          - { name: flaresolverr-k8s, path: charms/flaresolverr-k8s }
+          - { name: prowlarr-k8s, path: charms/prowlarr-k8s }
+          - { name: radarr-k8s, path: charms/radarr-k8s }
+          - { name: sonarr-k8s, path: charms/sonarr-k8s }
+          - { name: plex-k8s, path: charms/plex-k8s }
+          - { name: jellyfin-k8s, path: charms/jellyfin-k8s }
+          - { name: seerr-k8s, path: charms/seerr-k8s }
+          - { name: charmarr-crowsnest-k8s, path: charms/charmarr-crowsnest-k8s }
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: charmarr/.github/actions/charm/setup@v3
+        with:
+          lxd: "true"
+
+      - uses: charmarr/.github/actions/charm/build@v3
+        with:
+          charm-path: ${{ matrix.charm.path }}
+          artifact-name: weekly-${{ matrix.charm.name }}
+          opt: "true"
+
+  # Each suite workflow runs at most 2 suites at once, so about 22 suites and the 2 stack
+  # tests share the runners. lscr.io answered 429 when about 90 pulled images at once.
+  storage:
+    name: Storage
+    needs: [detect, pack]
+    if: needs.detect.outputs.storage == 'true'
+    uses: ./.github/workflows/_storage-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-charmarr-storage-k8s
+    secrets: inherit
+
+  gluetun:
+    name: Gluetun
+    needs: [detect, pack]
+    if: needs.detect.outputs.gluetun == 'true'
+    uses: ./.github/workflows/_gluetun-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-gluetun-k8s
+    secrets: inherit
+
+  qbittorrent:
+    name: qBittorrent
+    needs: [detect, pack]
+    if: needs.detect.outputs.qbittorrent == 'true'
+    uses: ./.github/workflows/_qbittorrent-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-qbittorrent-k8s
+    secrets: inherit
+
+  sabnzbd:
+    name: SABnzbd
+    needs: [detect, pack]
+    if: needs.detect.outputs.sabnzbd == 'true'
+    uses: ./.github/workflows/_sabnzbd-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-sabnzbd-k8s
+    secrets: inherit
+
+  flaresolverr:
+    name: FlareSolverr
+    needs: [detect, pack]
+    if: needs.detect.outputs.flaresolverr == 'true'
+    uses: ./.github/workflows/_flaresolverr-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-flaresolverr-k8s
+    secrets: inherit
+
+  prowlarr:
+    name: Prowlarr
+    needs: [detect, pack]
+    if: needs.detect.outputs.prowlarr == 'true'
+    uses: ./.github/workflows/_prowlarr-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-prowlarr-k8s
+    secrets: inherit
+
+  radarr:
+    name: Radarr
+    needs: [detect, pack]
+    if: needs.detect.outputs.radarr == 'true'
+    uses: ./.github/workflows/_radarr-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-radarr-k8s
+    secrets: inherit
+
+  sonarr:
+    name: Sonarr
+    needs: [detect, pack]
+    if: needs.detect.outputs.sonarr == 'true'
+    uses: ./.github/workflows/_sonarr-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-sonarr-k8s
+    secrets: inherit
+
+  plex:
+    name: Plex
+    needs: [detect, pack]
+    if: needs.detect.outputs.plex == 'true'
+    uses: ./.github/workflows/_plex-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-plex-k8s
+    secrets: inherit
+
+  jellyfin:
+    name: Jellyfin
+    needs: [detect, pack]
+    if: needs.detect.outputs.jellyfin == 'true'
+    uses: ./.github/workflows/_jellyfin-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-jellyfin-k8s
+    secrets: inherit
+
+  seerr:
+    name: Seerr
+    needs: [detect, pack]
+    if: needs.detect.outputs.seerr == 'true'
+    uses: ./.github/workflows/_seerr-k8s-integration.yaml
+    with:
+      charm-artifact: weekly-seerr-k8s
+    secrets: inherit
+
+  vpn-probe:
+    name: VPN kill switch
+    needs: [detect, pack]
+    if: needs.detect.outputs.vpn-probe == 'true'
+    uses: ./.github/workflows/_vpn-probe-integration.yaml
+    secrets: inherit
+
+  stack:
+    name: Stack (${{ matrix.test }})
+    needs: [detect, pack]
+    if: needs.detect.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # stack deploys the packs fresh; upgrade deploys latest/edge and refreshes to them.
+        test: [stack, upgrade]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: weekly-*
+          path: ${{ runner.temp }}/artifacts
+
+      - name: Collect the packs
+        run: |
+          set -euo pipefail
+          # The suites upload their test charms as weekly-<charm>-test-charms; those are plain builds.
+          mkdir -p "$RUNNER_TEMP/charms"
+          for dir in "$RUNNER_TEMP"/artifacts/weekly-*; do
+            [[ "$dir" == *-test-charms ]] && continue
+            mv "$dir"/*.charm "$RUNNER_TEMP/charms/"
+          done
+          ls -l "$RUNNER_TEMP/charms"
+
+      - uses: charmarr/.github/actions/charm/setup@v3
+        with:
+          juju: "true"
+          charmcraft: "false"
+          substrate: k8s
+          substrate-channel: "1.32-classic/stable"
+
+      - name: Install Terraform
+        run: sudo snap install terraform --classic
+
+      - name: Run the ${{ matrix.test }} test
+        env:
+          CHARMS_DIR: ${{ runner.temp }}/charms
+          WIREGUARD_PRIVATE_KEY: ${{ secrets.WIREGUARD_PRIVATE_KEY }}
+        run: uvx tox -e ${{ matrix.test }} -- -x
+
+      - name: Show the models
+        if: failure()
+        run: |
+          for model in $(juju models --format json | jq -r '.models[] | select(."is-controller" | not) | ."short-name"'); do
+            echo "::group::$model"
+            juju status -m "$model" --relations
+            juju debug-log -m "$model" --replay --no-tail | tail -500
+            echo "::endgroup::"
+          done
+
+  release:
+    name: Release (${{ matrix.charm.name }})
+    needs: [detect, pack, storage, gluetun, qbittorrent, sabnzbd, flaresolverr, prowlarr, radarr, sonarr, plex, jellyfin, seerr, vpn-probe, stack]
+    # A suite skipped because its charm did not change is fine; one that failed or was cancelled is not.
+    if: >-
+      always()
+      && needs.detect.outputs.changed != '[]'
+      && needs.pack.result == 'success'
+      && needs.stack.result == 'success'
+      && !contains(needs.*.result, 'failure')
+      && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        charm: ${{ fromJSON(needs.detect.outputs.changed) }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: charmarr/.github/actions/charm/setup@v3
+
+      - uses: charmarr/.github/actions/charm/publish@v3
+        with:
+          charm-path: ${{ matrix.charm.path }}
+          channel: latest/edge
+          artifact-name: weekly-${{ matrix.charm.name }}
+          dry-run: ${{ inputs.dry-run || false }}
+        env:
+          CHARMHUB_TOKEN: ${{ secrets.CHARMHUB_TOKEN }}
+
+  tag:
+    name: Tag
+    needs: release
+    if: needs.release.result == 'success' && !inputs.dry-run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Push the weekly tag
+        run: |
+          set -euo pipefail
+          tag="weekly/$(date -u +%F)"
+          # A run started by hand on the day of a weekly one.
+          n=1
+          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do
+            n=$((n + 1))
+            tag="weekly/$(date -u +%F).$n"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "Released to latest/edge by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$GITHUB_SHA"
+          git push origin "$tag"
+
+  report:
+    name: Report failure
+    needs: [detect, pack, storage, gluetun, qbittorrent, sabnzbd, flaresolverr, prowlarr, radarr, sonarr, plex, jellyfin, seerr, vpn-probe, stack, release, tag]
+    if: >-
+      !cancelled()
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASED: ${{ needs.release.result }}
+          NEEDS: ${{ toJSON(needs) }}
+          LAST_TAG: ${{ needs.detect.outputs.last-tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          failed="$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "- \(.key): \(.value.result)"' <<< "$NEEDS")"
+          if [[ -n "$LAST_TAG" ]]; then
+            merges="$(git log --oneline "$LAST_TAG..HEAD")"
+            since="since $LAST_TAG"
+          else
+            merges="$(git log --oneline -20)"
+            since="(no weekly tag yet, last 20)"
+          fi
+          case "$RELEASED" in
+            skipped) outcome="Nothing was released." ;;
+            success) outcome="The charms were released, but the weekly tag was not pushed." ;;
+            *) outcome="The release failed, so some charms may be on latest/edge without a weekly tag." ;;
+          esac
+          # shellcheck disable=SC2016 # the backticks are markdown
+          body="$(printf '%s\n\nRun: %s\n\nFailed jobs:\n%s\n\nMerges %s:\n```\n%s\n```\n' \
+            "$outcome" "$RUN_URL" "$failed" "$since" "$merges")"
+          gh issue create --title "Weekly run failed: $(date -u +%F)" --body "$body"
