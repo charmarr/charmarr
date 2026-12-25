@@ -3,8 +3,11 @@
 
 """qBittorrent.conf: the WebUI settings the charm owns, and the password hash in it.
 
-The password is stored as `@ByteArray(SALT:HASH)`: PBKDF2-SHA512 with 100000 iterations over a
-random salt, both in base64. qBittorrent may quote the value when it writes the file itself.
+qBittorrent 5.3 keeps them as `[WebUI]` `Password_PBKDF2=`. Before it, they were
+`[Preferences]` `WebUI\\Password_PBKDF2=`; such keys are read too, and dropped when the charm
+writes, so a stale copy never decides anything. The password is `@ByteArray(SALT:HASH)`:
+PBKDF2-SHA512 with 100000 iterations over a random salt, both in base64. qBittorrent may quote
+the value when it writes the file itself.
 """
 
 import base64
@@ -15,22 +18,22 @@ import secrets
 
 ITERATIONS = 100000
 SALT_BYTES = 16
-SECTION = "Preferences"
-USERNAME = "WebUI\\Username"
-PASSWORD = "WebUI\\Password_PBKDF2"
+SECTION = "WebUI"
+USERNAME = "Username"
+PASSWORD = "Password_PBKDF2"
+_OLD_SECTION = "Preferences"
+_OLD_PREFIX = "WebUI\\"
 
 # Localhost needs no login, for the charm's own calls and the health checks. The others are
 # off because the WebUI is reached by name from other apps.
 OPEN_SETTINGS = {
-    "WebUI\\LocalHostAuth": "false",
-    "WebUI\\CSRFProtection": "false",
-    "WebUI\\HostHeaderValidation": "false",
+    "LocalHostAuth": "false",
+    "CSRFProtection": "false",
+    "HostHeaderValidation": "false",
 }
 
-_HASH = re.compile(
-    rf"^{re.escape(PASSWORD)}=\"?@ByteArray\(([A-Za-z0-9+/=]+):([A-Za-z0-9+/=]+)\)\"?\s*$",
-    re.MULTILINE,
-)
+_HEADER = re.compile(r"^\[(?P<name>[^\]]+)\]\s*$")
+_STORED = re.compile(r"^\"?@ByteArray\(([A-Za-z0-9+/=]+):([A-Za-z0-9+/=]+)\)\"?$")
 
 
 def generate_hash(password: str) -> str:
@@ -43,9 +46,16 @@ def _digest(password: str, salt: bytes) -> str:
     return base64.b64encode(raw).decode()
 
 
+def stored_hash(content: str | None) -> str | None:
+    """The password hash in the file, where qBittorrent 5.3 keeps it or where it was before."""
+    lines = (content or "").splitlines()
+    found = _value(lines, SECTION, PASSWORD)
+    return found if found is not None else _value(lines, _OLD_SECTION, _OLD_PREFIX + PASSWORD)
+
+
 def password_matches(content: str | None, password: str) -> bool:
-    """Whether the hash stored in the file is the hash of `password`."""
-    found = _HASH.search(content or "")
+    """Whether the hash qBittorrent uses is the hash of `password`."""
+    found = _STORED.match(stored_hash(content) or "")
     if found is None:
         return False
     try:
@@ -56,15 +66,48 @@ def password_matches(content: str | None, password: str) -> bool:
 
 
 def edit(content: str | None, values: dict[str, str]) -> str:
-    """Set each key in the `[Preferences]` section. Everything else in the file stays."""
-    text = content or ""
+    """Set each key in `[WebUI]` and drop its old copy. Everything else in the file stays."""
+    lines = (content or "").splitlines()
+    old = {_OLD_PREFIX + key for key in values}
+    lines = [
+        line
+        for at, line in enumerate(lines)
+        if not (_section(lines, at) == _OLD_SECTION and line.split("=", 1)[0] in old)
+    ]
     for key, value in values.items():
-        pattern = re.compile(rf"^{re.escape(key)}=.*$", re.MULTILINE)
         line = f"{key}={value}"
-        if pattern.search(text):
-            text = pattern.sub(lambda _, line=line: line, text, count=1)
-        elif f"[{SECTION}]" in text:
-            text = text.replace(f"[{SECTION}]", f"[{SECTION}]\n{line}", 1)
+        at = _find(lines, SECTION, key)
+        if at is not None:
+            lines[at] = line
+            continue
+        header = next((i for i, x in enumerate(lines) if _name(x) == SECTION), None)
+        if header is None:
+            lines = [f"[{SECTION}]", line, *lines]
         else:
-            text = f"[{SECTION}]\n{line}\n" + text
-    return text
+            lines.insert(header + 1, line)
+    return "\n".join(lines) + "\n"
+
+
+def _name(line: str) -> str | None:
+    found = _HEADER.match(line.strip())
+    return found["name"] if found else None
+
+
+def _section(lines: list[str], at: int) -> str | None:
+    return next((n for line in reversed(lines[:at]) if (n := _name(line))), None)
+
+
+def _find(lines: list[str], section: str, key: str) -> int | None:
+    return next(
+        (
+            at
+            for at, line in enumerate(lines)
+            if line.split("=", 1)[0] == key and _section(lines, at) == section
+        ),
+        None,
+    )
+
+
+def _value(lines: list[str], section: str, key: str) -> str | None:
+    at = _find(lines, section, key)
+    return None if at is None else lines[at].split("=", 1)[1].strip()

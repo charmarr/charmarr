@@ -17,8 +17,10 @@ def qbittorrent_config(effect: QBittorrentConfig, files: Files, services: Servic
     current = files.read(effect.container, effect.path)
     password = effect.password.get_secret_value()
     wanted = dict(config.OPEN_SETTINGS)
-    if config.password_matches(current, password):
+    stored = config.stored_hash(current)
+    if stored and config.password_matches(current, password):
         wanted[config.USERNAME] = effect.username
+        wanted[config.PASSWORD] = stored
     elif not services.running(effect.container, effect.service):
         wanted[config.USERNAME] = effect.username
         wanted[config.PASSWORD] = config.generate_hash(password)

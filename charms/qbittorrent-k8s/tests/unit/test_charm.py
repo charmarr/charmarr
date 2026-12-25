@@ -50,8 +50,9 @@ def test_first_hook_configures_and_starts_qbittorrent(qbit: QBittorrent) -> None
     assert login(state)["username"] == "charmarr"
     assert stored_password_is(qbit, state)
     conf = qbit.conf.read_text()
-    assert "WebUI\\Username=charmarr" in conf
-    assert "WebUI\\LocalHostAuth=false" in conf
+    assert "[WebUI]\n" in conf
+    assert "\nUsername=charmarr\n" in conf
+    assert "\nLocalHostAuth=false\n" in conf
     service = plan(state).services["qbittorrent"]
     assert service.command == "/app/qbittorrent-nox --profile=/config"
     assert (service.user_id, service.group_id) == (os.getuid(), os.getgid())
@@ -109,8 +110,8 @@ def test_settings_in_the_config_survive(qbit: QBittorrent) -> None:
     conf = qbit.conf.read_text()
     assert "Session\\Port=51413" in conf
     assert "Downloads\\SavePath=/mine" in conf
-    assert "WebUI\\LocalHostAuth=false" in conf
-    assert conf.count("WebUI\\LocalHostAuth") == 1
+    assert "\nLocalHostAuth=false\n" in conf
+    assert "WebUI\\LocalHostAuth" not in conf
 
 
 def test_a_second_hook_writes_nothing(qbit: QBittorrent) -> None:

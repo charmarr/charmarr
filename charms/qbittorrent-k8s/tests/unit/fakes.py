@@ -11,7 +11,6 @@ the charm leaves behind.
 import base64
 import hashlib
 import json
-import re
 import secrets
 from collections.abc import Callable
 from itertools import pairwise
@@ -22,6 +21,7 @@ from urllib.parse import urlsplit
 import httpx
 from arrna.ports import ExecResult
 from arrna.testing import FakeKube
+from genes.qbittorrent import config
 
 type Route = Callable[[httpx.Request], httpx.Response]
 
@@ -104,11 +104,10 @@ class FakeQBittorrent:
         salt = secrets.token_bytes(16)
         raw = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 100000)
         hashed = f"{base64.b64encode(salt).decode()}:{base64.b64encode(raw).decode()}"
-        line = f'WebUI\\Password_PBKDF2="@ByteArray({hashed})"'
-        text = self._file.read_text() if self._file.exists() else "[Preferences]\n"
-        text = re.sub(r"^WebUI\\Password_PBKDF2=.*\n?", "", text, flags=re.MULTILINE)
+        text = self._file.read_text() if self._file.exists() else None
         self._file.parent.mkdir(parents=True, exist_ok=True)
-        self._file.write_text(text.replace("[Preferences]", f"[Preferences]\n{line}", 1))
+        # As qBittorrent 5.3 writes it: quoted, in [WebUI].
+        self._file.write_text(config.edit(text, {"Password_PBKDF2": f'"@ByteArray({hashed})"'}))
 
 
 _KINDS = {
