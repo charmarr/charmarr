@@ -71,8 +71,8 @@ def set_up_with_jellyfin(effect: SetUpWithJellyfin, http: Http, files: Files) ->
             effect.password.get_secret_value(),
         )
     libraries = seerr.sync_jellyfin_libraries()
-    if libraries:
-        seerr.enable_jellyfin_libraries([str(library["id"]) for library in libraries])
+    for library in libraries:
+        seerr.enable_jellyfin_library(str(library["id"]))
     seerr.initialize()
     logger.info("Set Seerr up against Jellyfin with %d libraries enabled", len(libraries))
     return True

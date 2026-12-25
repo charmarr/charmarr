@@ -93,11 +93,11 @@ class FakeSeerr:
         if key != self.key or self.admin is None:
             return HttpResponse(status=403)
         match method, path.strip("/").split("/"):
-            case "GET", ["settings", "jellyfin", "library"]:
-                if "enable" in query:
-                    self.enabled = [i for i in query["enable"].split(",") if i]
-                    return _ok([])
+            case "POST", ["settings", "jellyfin", "library", "sync"]:
                 return _ok(self.jellyfin_libraries) if self.jellyfin_libraries else _status(404)
+            case "PUT", ["settings", "jellyfin", "library", library] if body == {"enabled": True}:
+                self.enabled.append(library)
+                return _ok({})
             case "POST", ["settings", "initialize"]:
                 self.initialized = True
                 return _ok({})
