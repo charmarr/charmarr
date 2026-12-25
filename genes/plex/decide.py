@@ -141,11 +141,6 @@ def exporter(known: PlexToken) -> Desired:
                 "PORT": str(EXPORTER_PORT),
             },
         ),
-        ReadyCheck(
-            container=EXPORTER,
-            name=f"{EXPORTER}-ready",
-            url=f"http://localhost:{EXPORTER_PORT}/metrics",
-        ),
     )
 
 

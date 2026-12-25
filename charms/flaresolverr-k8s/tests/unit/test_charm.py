@@ -40,7 +40,7 @@ def test_first_hook_runs_flaresolverr_with_its_checks(flare: FlareSolverr) -> No
     }
     checks = plan(state).checks
     assert checks["flaresolverr-ready"].http == {"url": "http://localhost:8191/health"}
-    assert checks["flaresolverr-metrics-ready"].http == {"url": "http://localhost:8192/metrics"}
+    assert set(checks) == {"flaresolverr-ready"}
     assert running(state)
     assert 8191 in {port.port for port in state.opened_ports}
     assert state.unit_status == testing.ActiveStatus()

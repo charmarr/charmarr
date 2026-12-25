@@ -191,6 +191,15 @@ def test_the_exporter_reads_plex_with_the_servers_token() -> None:
     assert service["working-dir"] == "/srv"
 
 
+def test_only_plex_decides_readiness_never_its_exporter() -> None:
+    plex = claimed()
+
+    plans = plex.fakes.services.plans
+    assert "plex-ready" in plans["plex"]["checks"]
+    assert plans["plex-exporter"]["services"]
+    assert not plans["plex-exporter"]["checks"]
+
+
 def test_the_readiness_check_asks_plex_for_its_identity() -> None:
     plex = Plex()
     plex.settle()

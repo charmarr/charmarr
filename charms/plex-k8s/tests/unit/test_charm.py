@@ -324,9 +324,7 @@ def test_the_exporter_starts_once_the_server_has_its_token(plex: Plex) -> None:
         "PLEX_TOKEN": "online-1",
         "PORT": "9594",
     }
-    assert layer(state, "plex-exporter").checks["plex-exporter-ready"].http == {
-        "url": "http://localhost:9594/metrics"
-    }
+    assert not layer(state, "plex-exporter").checks
 
 
 def test_relation_metrics_show_what_is_bound(plex: Plex) -> None:

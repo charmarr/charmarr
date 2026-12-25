@@ -149,7 +149,6 @@ def workload(config: VpnConfig, api: ApiServer) -> Desired:
 
 
 def exporter(config: VpnConfig) -> Desired:
-    url = f"http://localhost:{EXPORTER_PORT}/metrics"
     return Desired.of(
         RunService(
             container=EXPORTER,
@@ -161,7 +160,6 @@ def exporter(config: VpnConfig) -> Desired:
                 "EXPORTER_INTERVAL": "30",
             },
         ),
-        ReadyCheck(container=EXPORTER, name=f"{EXPORTER}-ready", url=url, period=30, timeout=5),
     )
 
 

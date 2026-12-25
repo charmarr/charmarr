@@ -168,8 +168,7 @@ def test_the_exporter_reads_qbittorrent_with_the_login(qbit: QBittorrent) -> Non
         "QBITTORRENT_PASSWORD": login(state)["password"],
         "EXPORTER_PORT": "8090",
     }
-    check = plan(state, "qbittorrent-exporter").checks["qbittorrent-exporter-ready"]
-    assert check.http == {"url": "http://localhost:8090/metrics"}
+    assert not plan(state, "qbittorrent-exporter").checks
 
 
 def test_waits_for_qbittorrent_to_answer(qbit: QBittorrent) -> None:

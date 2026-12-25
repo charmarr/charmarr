@@ -120,6 +120,17 @@ def test_a_dead_tunnel_is_published_and_leaves_the_pod_alone() -> None:
     assert app.fakes.kube.objects["StatefulSet", "gluetun"]["metadata"]["generation"] == pod
 
 
+def test_only_gluetun_decides_readiness_never_its_exporter() -> None:
+    app, _ = gateway()
+
+    settle(World(app), app)
+
+    plans = app.fakes.services.plans
+    assert "gluetun-ready" in plans["gluetun"]["checks"]
+    assert plans["gluetun-exporter"]["services"]
+    assert not plans["gluetun-exporter"]["checks"]
+
+
 def test_bad_config_leaves_the_pod_alone() -> None:
     app, _ = gateway(GluetunSettings(vpn_provider="nordvpn", wireguard_private_key_secret=KEY))
 

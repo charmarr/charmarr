@@ -57,9 +57,4 @@ def readiness() -> Desired:
         ReadyCheck(
             container=CONTAINER, name=f"{CONTAINER}-ready", url=f"http://localhost:{PORT}{HEALTH}"
         ),
-        ReadyCheck(
-            container=CONTAINER,
-            name=f"{CONTAINER}-metrics-ready",
-            url=f"http://localhost:{METRICS_PORT}/metrics",
-        ),
     )
