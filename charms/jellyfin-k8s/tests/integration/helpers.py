@@ -90,8 +90,8 @@ def get(juju: jubilant.Juju, url: str, *headers: str) -> tuple[int, str]:
 def ingress_url(juju: jubilant.Juju, unit: str) -> str:
     """The URL the ingress gave the unit, once Traefik routes it.
 
-    Traefik gives the URL only once it has an address of its own, and answers 503 for a few
-    seconds after, until it has loaded the route.
+    Traefik gives the URL only once it has an address of its own, and refuses or answers 503
+    for a few seconds after, until it has loaded the route.
     """
     for _ in range(100):
         try:
@@ -102,10 +102,15 @@ def ingress_url(juju: jubilant.Juju, unit: str) -> str:
     else:
         url = relation_data(juju, unit, "ingress", "ingress")["url"].rstrip("/")
     for _ in range(30):
-        done = juju.exec(
-            "curl", "-s", "-o", "/dev/null", "--max-time", "10", "-w", "%{http_code}",
-            shlex.quote(url), unit=unit,
-        )  # fmt: skip
+        try:
+            done = juju.exec(
+                "curl", "-s", "-o", "/dev/null", "--max-time", "10", "-w", "%{http_code}",
+                shlex.quote(url), unit=unit,
+            )  # fmt: skip
+        except jubilant.TaskError:
+            # Traefik may refuse connections for a moment after it gets its address.
+            time.sleep(2)
+            continue
         if done.stdout.strip() != "503":
             break
         time.sleep(2)
