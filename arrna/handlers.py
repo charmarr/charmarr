@@ -121,19 +121,17 @@ def _keep_order(patch: dict[str, Any], template: Mapping[str, Any]) -> None:
 
     A strategic merge patch puts new list items first otherwise, and Juju reads the storage
     it attached from whichever container comes first, which must stay its own charm
-    container: behind a sidecar, Juju takes its storage for unattached.
+    container: behind a sidecar, Juju takes its storage for unattached. Init containers keep
+    the merge's order, which runs ours before Juju's charm-init: run first, charm-init fails
+    on a recreated pod now and then.
     """
     spec = patch.get("spec") or {}
-    current = template.get("spec") or {}
-    for field in ("containers", "initContainers"):
-        if field not in spec:
-            continue
-        removed = {item["name"] for item in spec[field] if item.get("$patch") == "delete"}
-        names = [item["name"] for item in current.get(field) or ()]
-        names += [item["name"] for item in spec[field] if item["name"] not in names]
-        spec[f"$setElementOrder/{field}"] = [
-            {"name": name} for name in names if name not in removed
-        ]
+    if "containers" not in spec:
+        return
+    removed = {item["name"] for item in spec["containers"] if item.get("$patch") == "delete"}
+    names = [item["name"] for item in (template.get("spec") or {}).get("containers") or ()]
+    names += [item["name"] for item in spec["containers"] if item["name"] not in names]
+    spec["$setElementOrder/containers"] = [{"name": name} for name in names if name not in removed]
 
 
 _LISTS = {"volume": "volumes", "container": "containers", "init-container": "initContainers"}
