@@ -78,10 +78,20 @@ class ArrApi(Fact):
         """Make the named items at `path` match `wanted`, and return whether anything changed.
 
         With `prune`, items not wanted are removed. Without it, only wanted ones change.
+        A wanted name is kept on one item only, the oldest.
         `compared` lists the top-level keys that tell an item has changed, next to its fields.
         """
-        current = {item["name"]: item for item in self.call(http, "GET", path)}
+        current: dict[str, Any] = {}
         changed = False
+        for item in sorted(self.call(http, "GET", path), key=lambda item: item["id"]):
+            name = item["name"]
+            # A POST that timed out may still have been saved, and then added again.
+            if name in current and name in wanted:
+                logger.info("Removing duplicate %s %s (id %s)", kind, name, item["id"])
+                self.call(http, "DELETE", f"{path}/{item['id']}")
+                changed = True
+            else:
+                current.setdefault(name, item)
         for name, item in current.items():
             if name not in wanted and prune:
                 logger.info("Removing %s %s", kind, name)
