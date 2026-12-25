@@ -20,7 +20,7 @@ TUNNEL = "vxlan0"
 
 def script(gateway: VpnGatewayData, state: KillSwitchState) -> str:
     allowed: dict[str, list[str]] = {"iptables": [], "ip6tables": []}
-    for network in split_cidrs(gateway.cluster_cidrs):
+    for network in split_cidrs(gateway.cluster_cidrs, hosts=True):
         allowed[_tool(network.version)].append(f"-d {network}")
     for address in state.api_addresses:
         tool = _tool(ip_address(address).version)

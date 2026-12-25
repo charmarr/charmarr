@@ -15,7 +15,7 @@ from arrna.effects import (
     WriteFile,
 )
 from genes.gluetun.facts import GluetunSettings, VpnConfig
-from genes.vpn_gateway.facts import ApiServer, GatewayNetwork, split_cidrs
+from genes.vpn_gateway.facts import ApiServer, GatewayNetwork, PublicNetworkError, split_cidrs
 
 CONTAINER = "gluetun"
 EXPORTER = "gluetun-exporter"
@@ -37,6 +37,8 @@ def config(settings: GluetunSettings) -> VpnConfig | Blocked:
     key = secret.content.get(KEY) if secret else None
     try:
         cidrs = ",".join(str(n) for n in split_cidrs(cidrs))
+    except PublicNetworkError as e:
+        return Blocked(reason=f"cluster-cidrs must only list private networks: {e.network}")
     except ValueError:
         # The value reaches shell scripts in privileged containers.
         return Blocked(reason="cluster-cidrs must be a comma-separated list of CIDRs")

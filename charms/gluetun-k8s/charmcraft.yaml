@@ -103,6 +103,8 @@ config:
       description: |
         Comma-separated pod/service CIDRs excluded from VPN routing.
         Example: "10.1.0.0/16,10.152.183.0/24" (MicroK8s)
+        Only private networks are accepted: 10.0.0.0/8, 172.16.0.0/12,
+        192.168.0.0/16, 100.64.0.0/10 and fc00::/7.
 
     vpn-provider:
       type: string
