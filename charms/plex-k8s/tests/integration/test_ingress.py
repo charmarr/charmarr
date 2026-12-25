@@ -7,7 +7,7 @@ import os
 
 import jubilant
 
-from tests.integration.helpers import PLEX, get, relation_data, settle
+from tests.integration.helpers import PLEX, get, ingress_url, settle
 
 
 def test_plex_answers_through_traefik(juju: jubilant.Juju) -> None:
@@ -20,6 +20,6 @@ def test_plex_answers_through_traefik(juju: jubilant.Juju) -> None:
     juju.integrate(f"{PLEX}:ingress", "traefik:ingress")
     settle(juju)
 
-    url = relation_data(juju, f"{PLEX}/0", "ingress", "ingress")["url"].rstrip("/")
+    url = ingress_url(juju, f"{PLEX}/0")
     code, body = get(juju, f"{url}/identity")
     assert code == 200, body

@@ -7,7 +7,7 @@ import os
 
 import jubilant
 
-from tests.integration.helpers import PROWLARR, get, relation_data, settle
+from tests.integration.helpers import PROWLARR, get, ingress_url, settle
 
 
 def test_prowlarr_answers_through_traefik(juju: jubilant.Juju) -> None:
@@ -20,6 +20,6 @@ def test_prowlarr_answers_through_traefik(juju: jubilant.Juju) -> None:
     juju.integrate(f"{PROWLARR}:ingress", "traefik:ingress")
     settle(juju)
 
-    url = relation_data(juju, f"{PROWLARR}/0", "ingress", "ingress")["url"].rstrip("/")
+    url = ingress_url(juju, f"{PROWLARR}/0")
     code, body = get(juju, f"{url}/api/v1/system/status")
     assert code == 200, body
