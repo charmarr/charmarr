@@ -3,6 +3,8 @@
 
 """A related Radarr is an application in Prowlarr, and the apps agree on the keys."""
 
+from typing import Any
+
 import jubilant
 
 from tests.integration.helpers import (
@@ -33,9 +35,14 @@ def test_a_related_radarr_is_registered_as_an_application(juju: jubilant.Juju) -
     assert [a for a in applications if a["name"] == RADARR], applications
 
 
-def test_prowlarr_pushed_its_indexers_to_the_application_once_connected(
-    juju: jubilant.Juju,
-) -> None:
+def test_syncing_pushes_the_indexers_to_the_applications(juju: jubilant.Juju) -> None:
+    # The sync sent at first start is not always still listed, so ask for one and count.
+    before = len(_syncs(juju))
+    juju.run(f"{PROWLARR}/0", "sync-indexers")
+    assert len(_syncs(juju)) > before
+
+
+def _syncs(juju: jubilant.Juju) -> list[dict[str, Any]]:
     code, commands = get(juju, f"{API}/command")
     assert code == 200, commands
-    assert [c for c in commands if c["name"] == "ApplicationIndexerSync"], commands
+    return [c for c in commands if c["name"] == "ApplicationIndexerSync"]
