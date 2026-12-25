@@ -127,3 +127,24 @@ def test_client_with_two_ways_to_log_in_is_ignored(radarr: Radarr) -> None:
     with_clients(radarr, {**TORRENT, "api_key_secret_id": "secret:sab"})
 
     assert radarr.arr.clients == {}
+
+
+def test_a_duplicate_of_a_client_is_removed_keeping_the_oldest(radarr: Radarr) -> None:
+    with_clients(radarr, TORRENT, USENET)
+    (oldest,) = (n for n, c in radarr.arr.clients.items() if c["name"] == "qbittorrent")
+    radarr.arr.clients[100] = {**radarr.arr.clients[oldest], "id": 100}
+
+    radarr.settle()
+
+    assert sorted(c["name"] for c in radarr.arr.clients.values()) == ["qbittorrent", "sabnzbd"]
+    assert oldest in radarr.arr.clients
+
+
+def test_a_post_saved_after_it_timed_out_leaves_one_client(radarr: Radarr) -> None:
+    radarr.arr.timed_out_posts = 1
+
+    with_clients(radarr, TORRENT)
+
+    assert radarr.arr.timed_out_posts == 0
+    assert [c["name"] for c in radarr.arr.clients.values()] == ["qbittorrent"]
+    assert fields(radarr)["qbittorrent"]["password"] == "pw"

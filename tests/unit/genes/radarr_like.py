@@ -74,6 +74,8 @@ class FakeArr:
         self.folders: list[dict[str, Any]] = []
         self.queue: list[dict[str, Any]] = []
         self.status = 200
+        # Radarr can save a client yet answer the POST after our timeout.
+        self.timed_out_posts = 0
         self._ids = iter(range(1, 1000))
         self._started = 0
         self._base = ""
@@ -111,6 +113,9 @@ class FakeArr:
             case "POST", ["downloadclient"]:
                 number = next(self._ids)
                 self.clients[number] = {**body, "id": number}
+                if self.timed_out_posts:
+                    self.timed_out_posts -= 1
+                    raise PortError("No answer from localhost:7878 (ReadTimeout)")
                 return _ok(self.clients[number])
             case "PUT", ["downloadclient", number]:
                 self.clients[int(number)] = body
