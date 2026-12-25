@@ -294,9 +294,6 @@ jobs:
           substrate: k8s
           substrate-channel: "1.32-classic/stable"
 
-      - name: Install Terraform
-        run: sudo snap install terraform --classic
-
       - name: Run the ${{ matrix.test }} test
         env:
           CHARMS_DIR: ${{ runner.temp }}/charms
@@ -370,9 +367,47 @@ jobs:
           git tag -a "$tag" -m "Released to latest/edge by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$GITHUB_SHA"
           git push origin "$tag"
 
+  deploy:
+    name: Deploy what was released
+    needs: tag
+    if: needs.tag.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: charmarr/.github/actions/charm/setup@v3
+        with:
+          juju: "true"
+          charmcraft: "false"
+          substrate: k8s
+          substrate-channel: "1.32-classic/stable"
+
+      - name: Install Terraform
+        run: sudo snap install terraform --classic
+
+      # Every charm from latest/edge through the Terraform module, as users deploy it: the time to
+      # all active and the wiring checks go to the summary, which catches a regression in a charm
+      # that did not change.
+      - name: Deploy and check the stack
+        env:
+          CHARMARR_CHANNEL: latest/edge
+          WIREGUARD_PRIVATE_KEY: ${{ secrets.WIREGUARD_PRIVATE_KEY }}
+        run: uvx tox -e deploy -- -x
+
+      - name: Show the models
+        if: failure()
+        run: |
+          for model in $(juju models --format json | jq -r '.models[] | select(."is-controller" | not) | ."short-name"'); do
+            echo "::group::$model"
+            juju status -m "$model" --relations
+            juju debug-log -m "$model" --replay --no-tail | tail -500
+            echo "::endgroup::"
+          done
+
   report:
     name: Report failure
-    needs: [detect, pack, storage, gluetun, qbittorrent, sabnzbd, flaresolverr, prowlarr, radarr, sonarr, plex, jellyfin, seerr, vpn-probe, stack, release, tag]
+    needs: [detect, pack, storage, gluetun, qbittorrent, sabnzbd, flaresolverr, prowlarr, radarr, sonarr, plex, jellyfin, seerr, vpn-probe, stack, release, tag, deploy]
     if: >-
       !cancelled()
       && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
@@ -387,6 +422,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASED: ${{ needs.release.result }}
+          TAGGED: ${{ needs.tag.result }}
           NEEDS: ${{ toJSON(needs) }}
           LAST_TAG: ${{ needs.detect.outputs.last-tag }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -400,9 +436,10 @@ jobs:
             merges="$(git log --oneline -20)"
             since="(no weekly tag yet, last 20)"
           fi
-          case "$RELEASED" in
-            skipped) outcome="Nothing was released." ;;
-            success) outcome="The charms were released, but the weekly tag was not pushed." ;;
+          case "$RELEASED/$TAGGED" in
+            skipped/*) outcome="Nothing was released." ;;
+            success/success) outcome="The charms were released and tagged, but the stack deployed from latest/edge failed its checks." ;;
+            success/*) outcome="The charms were released, but the weekly tag was not pushed." ;;
             *) outcome="The release failed, so some charms may be on latest/edge without a weekly tag." ;;
           esac
           # shellcheck disable=SC2016 # the backticks are markdown
