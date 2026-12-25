@@ -455,7 +455,12 @@ class StorageMemory:
         attached = self._model.storages[self._storage]
         if not attached:
             raise PortError(f"Waiting for storage {self._storage}")
-        return attached[0].location / ".arrna.json"
+        try:
+            location = attached[0].location
+        except ops.ModelError as e:
+            # Juju lists the storage before its volume is provisioned.
+            raise PortError(f"Waiting for storage {self._storage}") from e
+        return location / ".arrna.json"
 
     def _notes(self) -> dict[str, str]:
         try:

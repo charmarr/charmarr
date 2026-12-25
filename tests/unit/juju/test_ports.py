@@ -14,7 +14,15 @@ import httpx
 import ops
 import pytest
 
-from arrna.juju.ports import LocalProcess, PebbleExec, PebbleFiles, RealHttp, RealKube, plural
+from arrna.juju.ports import (
+    LocalProcess,
+    PebbleExec,
+    PebbleFiles,
+    RealHttp,
+    RealKube,
+    StorageMemory,
+    plural,
+)
 from arrna.ports import PortError
 
 
@@ -201,3 +209,21 @@ def test_file_is_only_written_when_it_changes(tmp_path: Path) -> None:
     assert process.write("f", "x")
     assert not process.write("f", "x")
     assert Path(process.path("f")).read_text() == "x"
+
+
+class _Unprovisioned:
+    @property
+    def location(self) -> Path:
+        raise ops.ModelError('filesystem attachment "2" on "unit a/0" not provisioned')
+
+
+class _Model:
+    def __init__(self) -> None:
+        self.storages = {"config": [_Unprovisioned()]}
+
+
+def test_memory_on_a_storage_not_provisioned_yet_waits() -> None:
+    memory = StorageMemory(_Model(), "config")  # type: ignore[arg-type]
+
+    with pytest.raises(PortError, match="Waiting for storage config"):
+        memory.get("x")
