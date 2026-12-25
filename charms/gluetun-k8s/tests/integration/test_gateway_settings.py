@@ -16,12 +16,12 @@ from tests.integration.helpers import (
 
 
 def test_gateway_settings_reach_the_client(juju: jubilant.Juju) -> None:
-    cidrs = f"{cluster_cidrs()},192.0.2.0/24"
+    cidrs = f"{cluster_cidrs()},192.168.254.0/24"
     juju.config(GLUETUN, {"vxlan-id": 100, "cluster-cidrs": cidrs})
     # The client's pod fails to start until the gateway's restarted pod answers.
     settle(juju, restarting=True)
 
     settings = client_settings(juju)
     assert settings["VXLAN_ID"] == "100"
-    assert "192.0.2.0/24" in settings["NOT_ROUTED_TO_GATEWAY_CIDRS"].split()
+    assert "192.168.254.0/24" in settings["NOT_ROUTED_TO_GATEWAY_CIDRS"].split()
     assert in_probe(juju, f"ping -c1 -W3 {TUNNEL_END}"), "the probe lost the tunnel"

@@ -3,6 +3,8 @@
 
 from typing import Any
 
+import pytest
+
 from radarr_like import Radarr
 
 GATEWAY = {
@@ -88,8 +90,9 @@ def test_unreadable_gateway_data_leaves_the_routes(radarr: Radarr) -> None:
     assert names(pod(radarr)["spec"]["initContainers"]) == ["vpn-route-init"]
 
 
-def test_a_scoped_address_from_the_gateway_is_not_trusted(radarr: Radarr) -> None:
-    radarr.relate("vpn-gateway", "gluetun", {**GATEWAY, "cluster_cidrs": "fe80::%$(id)/128"})
+@pytest.mark.parametrize("cidrs", ["fe80::%$(id)/128", "10.1.0.0/16,0.0.0.0/0", "10.1.0.0/6"])
+def test_a_gateway_bypassing_the_tunnel_is_not_trusted(radarr: Radarr, cidrs: str) -> None:
+    radarr.relate("vpn-gateway", "gluetun", {**GATEWAY, "cluster_cidrs": cidrs})
 
     radarr.settle()
 

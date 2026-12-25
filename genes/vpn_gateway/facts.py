@@ -9,6 +9,11 @@ from pydantic import BaseModel, Field, field_validator
 from arrna import Fact, Settings
 
 _PLAIN = re.compile(r"[0-9A-Fa-f:./]+")
+# Only these may bypass the tunnel. CGNAT too, as some clusters use it.
+_PRIVATE_V4 = tuple(
+    IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
+)
+_PRIVATE_V6 = (IPv6Network("fc00::/7"),)
 
 
 def _plain[T: (IPv4Network | IPv6Network, IPv4Address | IPv6Address)](ip: T) -> T:
@@ -18,9 +23,31 @@ def _plain[T: (IPv4Network | IPv6Network, IPv4Address | IPv6Address)](ip: T) -> 
     return ip
 
 
-def split_cidrs(cidrs: str) -> list[IPv4Network | IPv6Network]:
-    """Normalized networks from a comma or space separated list."""
-    return [_plain(ip_network(cidr, strict=False)) for cidr in cidrs.replace(",", " ").split()]
+def _private(network: IPv4Network | IPv6Network) -> bool:
+    if isinstance(network, IPv4Network):
+        return any(network.subnet_of(p) for p in _PRIVATE_V4)
+    return any(network.subnet_of(p) for p in _PRIVATE_V6)
+
+
+class PublicNetworkError(ValueError):
+    def __init__(self, network: IPv4Network | IPv6Network) -> None:
+        super().__init__(f"not a private network: {network}")
+        self.network = network
+
+
+def split_cidrs(cidrs: str, *, hosts: bool = False) -> list[IPv4Network | IPv6Network]:
+    """Normalized private networks from a comma or space separated list.
+
+    Each one bypasses the tunnel, so a public range would leak while the VPN reads connected.
+    With `hosts`, single public addresses pass too: the gateway adds the API server's.
+    """
+    networks = [_plain(ip_network(cidr, strict=False)) for cidr in cidrs.replace(",", " ").split()]
+    for network in networks:
+        if not _private(network) and not (
+            hosts and network.num_addresses == 1 and network.is_global
+        ):
+            raise PublicNetworkError(network)
+    return networks
 
 
 def split_addresses(addresses: str) -> list[IPv4Address | IPv6Address]:
@@ -47,7 +74,7 @@ class VpnGatewayData(BaseModel):
     @field_validator("cluster_cidrs")
     @classmethod
     def _networks(cls, value: str) -> str:
-        if not (networks := split_cidrs(value)):
+        if not (networks := split_cidrs(value, hosts=True)):
             raise ValueError("no cluster CIDRs")
         return ",".join(str(n) for n in networks)
 

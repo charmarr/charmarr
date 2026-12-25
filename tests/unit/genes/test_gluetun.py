@@ -3,6 +3,7 @@
 
 """The gluetun and vpn_gateway genes. The gluetun charm's own tests cover them through Juju."""
 
+from ipaddress import ip_network
 from typing import Any
 
 import pytest
@@ -179,6 +180,52 @@ def test_config_blocks(changes: dict[str, Any], reason: str) -> None:
 
     assert isinstance(result, Blocked)
     assert result.reason.startswith(reason)
+
+
+REJECTED = ["0.0.0.0/0", "::/0", "10.1.0.0/6", "8.8.8.0/24", "127.0.0.0/8", "fe80::/64"]
+ACCEPTED = [
+    ("10.1.0.0/16", "10.1.0.0/16"),
+    ("10.152.183.0/24", "10.152.183.0/24"),
+    ("172.16.0.0/12", "172.16.0.0/12"),
+    ("192.168.1.0/24", "192.168.1.0/24"),
+    ("100.64.0.0/16", "100.64.0.0/16"),
+    ("fd00::/64", "fd00::/64"),
+    ("10.1.2.3/16", "10.1.0.0/16"),
+]
+
+
+@pytest.mark.parametrize("cidr", REJECTED)
+def test_only_private_networks_bypass_the_tunnel(cidr: str) -> None:
+    result = decide.config(NORDVPN.model_copy(update={"cluster_cidrs": f"10.1.0.0/16,{cidr}"}))
+    with pytest.raises(ValidationError):
+        VpnGatewayData.model_validate({**GATEWAY_DATA, "cluster_cidrs": f"10.1.0.0/16,{cidr}"})
+
+    assert isinstance(result, Blocked)
+    assert result.reason == (
+        f"cluster-cidrs must only list private networks: {ip_network(cidr, strict=False)}"
+    )
+
+
+@pytest.mark.parametrize(("cidr", "normalized"), ACCEPTED)
+def test_private_networks_bypass_the_tunnel(cidr: str, normalized: str) -> None:
+    config = decide.config(NORDVPN.model_copy(update={"cluster_cidrs": cidr}))
+    data = VpnGatewayData.model_validate({**GATEWAY_DATA, "cluster_cidrs": cidr})
+
+    assert not isinstance(config, Blocked)
+    assert config.cluster_cidrs == data.cluster_cidrs == normalized
+
+
+def test_a_public_api_server_still_bypasses_the_tunnel() -> None:
+    config = decide.config(NORDVPN)
+    assert not isinstance(config, Blocked)
+    network = decide.network(config, ApiServer(addresses=("35.200.0.5", "2a00:1450::1"), port=443))
+
+    data = VpnGatewayData.model_validate({**GATEWAY_DATA, "cluster_cidrs": network.cluster_cidrs})
+
+    assert data.cluster_cidrs.endswith(",35.200.0.5/32,2a00:1450::1/128")
+    assert isinstance(
+        decide.config(NORDVPN.model_copy(update={"cluster_cidrs": "35.200.0.5/32"})), Blocked
+    )
 
 
 def test_a_custom_server_and_overrides() -> None:
