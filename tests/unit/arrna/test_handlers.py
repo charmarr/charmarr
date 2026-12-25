@@ -105,10 +105,20 @@ def test_pod_parts_leave_everything_else_alone() -> None:
 def test_a_sidecar_goes_after_the_containers_juju_made() -> None:
     """Juju reads its storage from the first container, which must stay its own."""
     app = apply(None, PodPart(kind="container", name="sidecar", value={"image": "i"}))
-    apply(app.fakes, PodPart(kind="init-container", name="setup", value={"image": "i"}))
 
     assert [c["name"] for c in template(app)["spec"]["containers"]] == ["c", "sidecar"]
-    assert [c["name"] for c in template(app)["spec"]["initContainers"]] == ["setup"]
+
+
+def test_an_init_container_runs_before_jujus() -> None:
+    """Run first, Juju's charm-init now and then fails on a recreated pod."""
+    app = App("a", [], containers=["c"])
+    app.run()
+    app.fakes.kube.objects["StatefulSet", "a"]["spec"]["template"]["spec"]["initContainers"] = [
+        {"name": "charm-init"}
+    ]
+    apply(app.fakes, PodPart(kind="init-container", name="setup", value={"image": "i"}))
+
+    assert [c["name"] for c in template(app)["spec"]["initContainers"]] == ["setup", "charm-init"]
 
 
 def test_empty_field_counts_as_removed() -> None:
