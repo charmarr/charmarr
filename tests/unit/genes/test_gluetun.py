@@ -6,17 +6,17 @@
 from typing import Any
 
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from arrna import Blocked, ConfigSecret, Unknown
-from arrna.effects import RunService
+from arrna.effects import RunService, WriteFile
 from arrna.handlers import METRICS_FILE
 from arrna.ports import HttpResponse, PortError
 from arrna.testing import App, FakeKube, World
 from genes import gluetun, vpn_client, vpn_gateway
 from genes.gluetun import decide, observe
 from genes.gluetun.facts import GluetunSettings
-from genes.vpn_gateway.facts import ApiServer, ClusterDns
+from genes.vpn_gateway.facts import ApiServer, ClusterDns, VpnGatewayData
 from genes.vpn_gateway.observe import api_server, cluster_dns
 
 KEY = ConfigSecret(content={"private-key": SecretStr("wg-key")})
@@ -25,6 +25,13 @@ NORDVPN = GluetunSettings(
     vpn_provider="nordvpn",
     wireguard_private_key_secret=KEY,
 )
+GATEWAY_DATA = {
+    "gateway_dns_name": "gluetun.media.svc.cluster.local",
+    "cluster_cidrs": "10.1.0.0/16",
+    "cluster_dns_ip": "10.152.183.10",
+    "external_ip": "203.0.113.7",
+    "instance_name": "gluetun",
+}
 
 
 class Internet:
@@ -160,6 +167,7 @@ def test_bad_config_leaves_the_pod_alone() -> None:
         ({"custom_overrides": "{", "cluster_cidrs": ""}, "custom-overrides:"),
         ({"custom_overrides": '{"A": "1"}', "cluster_cidrs": ""}, "cluster-cidrs config is"),
         ({"cluster_cidrs": "10.1.0.0/16$(reboot)"}, "cluster-cidrs must be"),
+        ({"cluster_cidrs": "10.1.0.0/16,fe80::%$(id)/128"}, "cluster-cidrs must be"),
         (
             {"custom_overrides": '{"A": "1"}', "cluster_cidrs": "10.1.0.0/16 x"},
             "cluster-cidrs must",
@@ -194,6 +202,44 @@ def test_a_custom_server_and_overrides() -> None:
     assert service.environment["SERVER_CITIES"] == "Amsterdam"
     assert service.environment["DOT"] == "on"
     assert str(service.environment["FIREWALL_OUTBOUND_SUBNETS"]).endswith(",fd00::1/128")
+
+
+def test_cluster_cidrs_reach_gluetun_comma_separated_and_normalized() -> None:
+    config = decide.config(NORDVPN.model_copy(update={"cluster_cidrs": "10.1.2.3/16 fd00::1/64"}))
+    assert not isinstance(config, Blocked)
+    desired = decide.workload(config, ApiServer(addresses=("192.168.0.132",), port=6443))
+
+    service = next(e for e in desired.effects if isinstance(e, RunService) and e.name == "gluetun")
+    rules = next(e for e in desired.effects if isinstance(e, WriteFile))
+    assert config.cluster_cidrs == "10.1.0.0/16,fd00::/64"
+    assert service.environment["FIREWALL_OUTBOUND_SUBNETS"] == (
+        "10.1.0.0/16,fd00::/64,192.168.0.132/32"
+    )
+    assert rules.content == (
+        "iptables -I INPUT -s 10.1.0.0/16 -j ACCEPT\niptables -I INPUT -s fd00::/64 -j ACCEPT"
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"cluster_cidrs": "10.1.0.0/16,fe80::%$(id)/128"},
+        {"cluster_cidrs": ""},
+        {"cluster_dns_ip": "fe80::%$(id)"},
+    ],
+)
+def test_gateway_data_holds_only_plain_addresses(changes: dict[str, str]) -> None:
+    with pytest.raises(ValidationError):
+        VpnGatewayData.model_validate({**GATEWAY_DATA, **changes})
+
+
+def test_gateway_data_is_normalized() -> None:
+    data = VpnGatewayData.model_validate(
+        {**GATEWAY_DATA, "cluster_cidrs": "10.1.2.3/16, FD00::1/64", "cluster_dns_ip": "FD00::A"}
+    )
+
+    assert data.cluster_cidrs == "10.1.0.0/16,fd00::/64"
+    assert data.cluster_dns_ip == "fd00::a"
 
 
 @pytest.mark.parametrize(

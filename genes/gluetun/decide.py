@@ -36,7 +36,7 @@ def config(settings: GluetunSettings) -> VpnConfig | Blocked:
     secret = settings.wireguard_private_key_secret
     key = secret.content.get(KEY) if secret else None
     try:
-        split_cidrs(cidrs)
+        cidrs = ",".join(str(n) for n in split_cidrs(cidrs))
     except ValueError:
         # The value reaches shell scripts in privileged containers.
         return Blocked(reason="cluster-cidrs must be a comma-separated list of CIDRs")
