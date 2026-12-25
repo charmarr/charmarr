@@ -110,7 +110,8 @@ class PebbleFiles(_Pebble):
     def read(self, container: str, path: str) -> str | None:
         with self._container(container, f"read {path}") as c:
             try:
-                return c.pull(path).read()
+                with c.pull(path) as file:
+                    return file.read()
             except ops.pebble.PathError as e:
                 if e.kind == "not-found":
                     return None
@@ -457,9 +458,12 @@ class StorageMemory:
             raise PortError(f"Waiting for storage {self._storage}")
         try:
             location = attached[0].location
-        except ops.ModelError as e:
+        except (ops.ModelError, KeyError) as e:
             # Juju lists the storage before its volume is provisioned.
             raise PortError(f"Waiting for storage {self._storage}") from e
+        # An empty location, which Path reads as the working directory.
+        if location == Path():
+            raise PortError(f"Waiting for storage {self._storage}")
         return location / ".arrna.json"
 
     def _notes(self) -> dict[str, str]:
