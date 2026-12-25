@@ -21,19 +21,28 @@ HASH = "charmarr.io/gateway-client-config-hash"
 # signal itself: it crashes on exit, and pod-gateway's scripts stop. A copy elsewhere is not
 # confined.
 _UNCONFINED_DIG = "mkdir -p /tmp/bin && cp /usr/bin/dig /tmp/bin/dig && export PATH=/tmp/bin:$PATH"
+# The gateway may still be starting, or restarting its own pod. Failing would crash the
+# container and show the app in error until a retry got through, so it retries here instead.
 # A route left by an earlier attempt that failed halfway would make the next one fail too.
 _INIT_COMMAND = (
     f"{_UNCONFINED_DIG}\n"
     + """\
-if ! ip route show default | grep -q .; then
-    restored_default_gw=$(ip route show | awk '/ via / {print $3; exit}')
-    if [ -n "$restored_default_gw" ]; then
-        echo "Restoring default route via $restored_default_gw left by a failed attempt"
-        ip route add default via "$restored_default_gw"
+attempt=0
+until (
+    if ! ip route show default | grep -q .; then
+        restored_default_gw=$(ip route show | awk '/ via / {print $3; exit}')
+        if [ -n "$restored_default_gw" ]; then
+            echo "Restoring default route via $restored_default_gw left by a failed attempt"
+            ip route add default via "$restored_default_gw"
+        fi
     fi
-    unset restored_default_gw
-fi
-exec /bin/client_init.sh
+    /bin/client_init.sh
+); do
+    attempt=$((attempt + 1))
+    [ "$attempt" -lt 120 ] || exit 1
+    echo "The VPN gateway is not ready yet, retrying in 5s"
+    sleep 5
+done
 """
 )
 # Before the routes change, so the pod is never open. If it fails, the pod does not start.
