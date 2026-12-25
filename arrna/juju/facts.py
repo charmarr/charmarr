@@ -99,8 +99,12 @@ class JujuFacts(Mapping[type[Fact], Fact]):
 
 
 def active_relations(charm: ops.CharmBase, endpoint: str) -> list[ops.Relation]:
-    """Return the relations of an endpoint, without one that is just being removed."""
-    return [r for r in charm.model.relations[endpoint] if r.active]
+    """Return the relations of an endpoint, without one that is just being removed.
+
+    Ops types `app` as always set, but Juju may not know it yet, and then ops refuses reads.
+    """
+    relations = charm.model.relations[endpoint]
+    return [r for r in relations if r.active and r.app is not None]  # pyright: ignore[reportUnnecessaryComparison]
 
 
 def _read_offer(offer: Offer, libraries: Mapping[str, ops.Object]) -> Fact:

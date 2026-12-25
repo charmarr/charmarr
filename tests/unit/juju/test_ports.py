@@ -14,6 +14,7 @@ import httpx
 import ops
 import pytest
 
+from arrna.juju.facts import active_relations
 from arrna.juju.ports import (
     LocalProcess,
     PebbleExec,
@@ -212,18 +213,50 @@ def test_file_is_only_written_when_it_changes(tmp_path: Path) -> None:
 
 
 class _Unprovisioned:
+    def __init__(self, problem: Exception | None) -> None:
+        self._problem = problem
+
     @property
     def location(self) -> Path:
-        raise ops.ModelError('filesystem attachment "2" on "unit a/0" not provisioned')
+        if self._problem:
+            raise self._problem
+        return Path("")
 
 
 class _Model:
-    def __init__(self) -> None:
-        self.storages = {"config": [_Unprovisioned()]}
+    def __init__(self, problem: Exception | None) -> None:
+        self.storages = {"config": [_Unprovisioned(problem)]}
 
 
-def test_memory_on_a_storage_not_provisioned_yet_waits() -> None:
-    memory = StorageMemory(_Model(), "config")  # type: ignore[arg-type]
+@pytest.mark.parametrize(
+    "problem",
+    [
+        ops.ModelError('filesystem attachment "2" on "unit a/0" not provisioned'),
+        # ops 3 reads `storage-get --format=json`, which may lack the location.
+        KeyError("location"),
+        None,
+    ],
+)
+def test_memory_on_a_storage_not_provisioned_yet_waits(problem: Exception | None) -> None:
+    memory = StorageMemory(_Model(problem), "config")  # type: ignore[arg-type]
 
     with pytest.raises(PortError, match="Waiting for storage config"):
         memory.get("x")
+
+
+class _Relation:
+    def __init__(self, app: str | None, *, active: bool = True) -> None:
+        self.app = app
+        self.active = active
+
+
+class _Charm:
+    def __init__(self, *relations: _Relation) -> None:
+        self.model = type("Model", (), {"relations": {"x": list(relations)}})()
+
+
+def test_relations_without_a_remote_app_or_on_their_way_out_are_left_out() -> None:
+    usable = _Relation("a")
+    charm = _Charm(usable, _Relation(None), _Relation("b", active=False))
+
+    assert active_relations(charm, "x") == [usable]  # type: ignore[arg-type]

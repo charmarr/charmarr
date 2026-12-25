@@ -320,3 +320,19 @@ def test_a_lost_write_is_remembered_even_if_the_error_is_swallowed(juju: Juju) -
     with pytest.raises(LostWriteError):
         subprocess.run(["status-set", "active"])
     assert hooktools.lost_a_write()
+
+
+@pytest.mark.usefixtures("installed")
+def test_ops_3_calls_are_answered_by_the_agent(juju: Juju) -> None:
+    juju.answers = [CHECK, answer(2, b'{"a": "b"}')]
+
+    found = subprocess.run(
+        ("secret-get", "--format=json", "--label", "x"),
+        capture_output=True,
+        check=True,
+        encoding="utf-8",
+        input=None,
+    )
+
+    assert found.stdout == '{"a": "b"}'
+    assert b"secret-get" in juju.questions[1]
