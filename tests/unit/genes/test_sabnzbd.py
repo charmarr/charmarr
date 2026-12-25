@@ -200,6 +200,15 @@ def test_the_exporter_reads_sabnzbd_under_its_url_base(sab: Sabnzbd) -> None:
     }
 
 
+def test_only_sabnzbd_decides_readiness_never_its_exporter(sab: Sabnzbd) -> None:
+    sab.settle()
+
+    plans = sab.fakes.services.plans
+    assert "sabnzbd-ready" in plans["sabnzbd"]["checks"]
+    assert plans["sabnzbd-exporter"]["services"]
+    assert not plans["sabnzbd-exporter"]["checks"]
+
+
 def test_queue_gauges_and_the_unsafe_mode_gauge() -> None:
     sab = Sabnzbd(unsafe_mode=True)
     sab.api.slots = [

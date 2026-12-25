@@ -24,7 +24,7 @@ def gene(*, container: str, prefix: str, app_port: int, queue: bool = True) -> G
 
     # Started once the app answers. Before that it would only fail.
     def exporter(api: ArrApi) -> Desired:
-        return decide.exporter(container, prefix, app_port, PORT, api)
+        return decide.exporter(container, prefix, app_port, api)
 
     return Gene(
         name="arr_exporter",

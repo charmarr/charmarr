@@ -222,9 +222,7 @@ def test_exporter_reads_sabnzbd_with_the_key(sabnzbd: Sabnzbd) -> None:
         "SABNZBD_APIKEYS": api_key(state),
         "METRICS_PORT": "9387",
     }
-    assert layer(state, "sabnzbd-exporter").checks["sabnzbd-exporter-ready"].http == {
-        "url": "http://localhost:9387/metrics"
-    }
+    assert not layer(state, "sabnzbd-exporter").checks
 
 
 def test_the_queue_and_the_unsafe_mode_are_served_as_metrics(sabnzbd: Sabnzbd) -> None:

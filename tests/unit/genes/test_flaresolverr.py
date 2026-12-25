@@ -64,13 +64,12 @@ def test_runs_with_the_settings_and_native_metrics(flare: FlareSolverr) -> None:
     }
 
 
-def test_kubernetes_asks_both_the_app_and_its_metrics(flare: FlareSolverr) -> None:
+def test_only_the_app_decides_whether_it_gets_traffic(flare: FlareSolverr) -> None:
     flare.settle()
 
     checks = flare.fakes.services.plan("flaresolverr")["checks"]
     assert {name: c["http"]["url"] for name, c in checks.items()} == {
         "flaresolverr-ready": "http://localhost:8191/health",
-        "flaresolverr-metrics-ready": "http://localhost:8192/metrics",
     }
 
 

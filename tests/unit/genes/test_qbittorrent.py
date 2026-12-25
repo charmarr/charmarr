@@ -117,6 +117,17 @@ def test_the_gauge_shows_unsafe_mode() -> None:
         assert metric.samples[0].value == int(unsafe)  # type: ignore[union-attr]
 
 
+def test_only_qbittorrent_decides_readiness_never_its_exporter() -> None:
+    qbit = QBittorrent()
+
+    qbit.settle()
+
+    plans = qbit.app.fakes.services.plans
+    assert "qbittorrent-ready" in plans["qbittorrent"]["checks"]
+    assert plans["qbittorrent-exporter"]["services"]
+    assert not plans["qbittorrent-exporter"]["checks"]
+
+
 @pytest.mark.parametrize(
     ("manager", "folder"),
     [("radarr", "movies"), ("sonarr", "tv"), ("lidarr", "music"), ("unheard-of", "other")],

@@ -70,6 +70,15 @@ def test_exporter_gets_the_key_and_queue_becomes_metrics(radarr: Radarr) -> None
     assert f"charmarr_queue_item_remaining_bytes{labels} 4.0" in metrics
 
 
+def test_only_the_app_decides_readiness_never_scraparr(radarr: Radarr) -> None:
+    radarr.settle()
+
+    plans = radarr.fakes.services.plans
+    assert "radarr-ready" in plans["radarr"]["checks"]
+    assert plans["scraparr"]["services"]
+    assert not plans["scraparr"]["checks"]
+
+
 def test_relation_metrics_and_crowsnest(radarr: Radarr) -> None:
     radarr.relate("media-manager", "seerr", SEERR)
 

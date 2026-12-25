@@ -145,11 +145,6 @@ def exporter(api: SabApi, base: UrlBase) -> Desired:
                 "METRICS_PORT": str(EXPORTER_PORT),
             },
         ),
-        ReadyCheck(
-            container=EXPORTER,
-            name=f"{EXPORTER}-ready",
-            url=f"http://localhost:{EXPORTER_PORT}/metrics",
-        ),
     )
 
 

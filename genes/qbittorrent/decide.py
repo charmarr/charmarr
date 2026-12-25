@@ -147,9 +147,4 @@ def exporter(login: Login, api: QBittorrentApi) -> Desired:
                 "EXPORTER_PORT": str(EXPORTER_PORT),
             },
         ),
-        ReadyCheck(
-            container=EXPORTER,
-            name=f"{EXPORTER}-ready",
-            url=f"http://localhost:{EXPORTER_PORT}/metrics",
-        ),
     )

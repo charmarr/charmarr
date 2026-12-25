@@ -2,7 +2,7 @@
 # See LICENSE file for licensing details.
 
 from arrna import Desired
-from arrna.effects import Metrics, MetricSample, ReadyCheck, RunService
+from arrna.effects import Metrics, MetricSample, RunService
 from arrna.ports import Http
 from genes.arr_app.facts import ArrApi
 from genes.arr_exporter.facts import Queue, QueueItem
@@ -10,7 +10,7 @@ from genes.arr_exporter.facts import Queue, QueueItem
 COMMAND = "python -um scraparr.scraparr"
 
 
-def exporter(container: str, prefix: str, app_port: int, port: int, api: ArrApi) -> Desired:
+def exporter(container: str, prefix: str, app_port: int, api: ArrApi) -> Desired:
     return Desired.of(
         RunService(
             container=container,
@@ -21,11 +21,6 @@ def exporter(container: str, prefix: str, app_port: int, port: int, api: ArrApi)
                 f"{prefix}_API_KEY": api.key,
                 f"{prefix}_DETAILED": "true",
             },
-        ),
-        ReadyCheck(
-            container=container,
-            name=f"{container}-ready",
-            url=f"http://localhost:{port}/metrics",
         ),
     )
 
