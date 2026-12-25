@@ -7,7 +7,7 @@ import os
 
 import jubilant
 
-from tests.integration.helpers import RADARR, get, relation_data, settle
+from tests.integration.helpers import RADARR, get, ingress_url, settle
 
 
 def test_radarr_answers_through_traefik(juju: jubilant.Juju) -> None:
@@ -20,6 +20,6 @@ def test_radarr_answers_through_traefik(juju: jubilant.Juju) -> None:
     juju.integrate(f"{RADARR}:ingress", "traefik:ingress")
     settle(juju)
 
-    url = relation_data(juju, f"{RADARR}/0", "ingress", "ingress")["url"].rstrip("/")
+    url = ingress_url(juju, f"{RADARR}/0")
     code, body = get(juju, f"{url}/api/v3/system/status")
     assert code == 200, body

@@ -7,7 +7,7 @@ import os
 
 import jubilant
 
-from tests.integration.helpers import JELLYFIN, get, relation_data, settle
+from tests.integration.helpers import JELLYFIN, get, ingress_url, settle
 
 
 def test_jellyfin_answers_through_traefik(juju: jubilant.Juju) -> None:
@@ -20,6 +20,6 @@ def test_jellyfin_answers_through_traefik(juju: jubilant.Juju) -> None:
     juju.integrate(f"{JELLYFIN}:ingress", "traefik:ingress")
     settle(juju)
 
-    url = relation_data(juju, f"{JELLYFIN}/0", "ingress", "ingress")["url"].rstrip("/")
+    url = ingress_url(juju, f"{JELLYFIN}/0")
     code, body = get(juju, f"{url}/System/Info/Public")
     assert code == 200, body

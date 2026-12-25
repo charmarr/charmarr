@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +83,16 @@ def get(juju: jubilant.Juju, url: str) -> tuple[int, Any]:
     )  # fmt: skip
     body, code = done.stdout.rsplit("\n", 1)
     return int(code), json.loads(body) if body else None
+
+
+def ingress_url(juju: jubilant.Juju, unit: str) -> str:
+    """The URL the ingress gave the unit. Traefik gives it only once it has an address of its own."""
+    for _ in range(100):
+        try:
+            return relation_data(juju, unit, "ingress", "ingress")["url"].rstrip("/")
+        except AssertionError:
+            time.sleep(3)
+    return relation_data(juju, unit, "ingress", "ingress")["url"].rstrip("/")
 
 
 def relation_data(juju: jubilant.Juju, unit: str, endpoint: str, key: str) -> dict[str, Any]:
