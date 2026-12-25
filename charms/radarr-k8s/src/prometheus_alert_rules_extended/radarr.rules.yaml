@@ -2,7 +2,7 @@ groups:
   - name: radarr.health
     rules:
       - alert: RadarrScrapeAPIFailing
-        expr: up{service="radarr"} == 0
+        expr: scraparr_services_up{scraparr_services="radarr"} == 0
         for: 5m
         labels:
           severity: warning
@@ -10,14 +10,14 @@ groups:
         annotations:
           summary: scraparr cannot reach Radarr API on {{ $labels.juju_unit }}
           description: |
-            scraparr's `up{service="radarr"}` is 0, meaning the exporter inside
+            scraparr's `scraparr_services_up{scraparr_services="radarr"}` is 0, meaning the exporter inside
             the pod can no longer hit Radarr's API. Typical causes: Radarr
             workload crashed, API key drift between Juju secret and config.xml,
             or the workload container is unhealthy. Check `juju status` and
             `kubectl logs -c radarr <pod>`.
 
       - alert: RadarrExporterDown
-        expr: up{job=~".*radarr.*"} == 0
+        expr: up{juju_charm="radarr-k8s"} == 0
         for: 5m
         labels:
           severity: critical
@@ -102,3 +102,20 @@ groups:
             Free space on root folder `{{ $labels.path }}` has dropped below
             5% of total. Downloads will start failing imminently. Immediate
             cleanup or storage expansion required.
+
+  - name: radarr.topology
+    rules:
+      - alert: CharmarrArrMissingDownloadClient
+        expr: charmarr_relation_bound{relation="download-client", role="requires", required="true"} == 0
+        for: 15m
+        labels:
+          severity: warning
+          component: radarr
+        annotations:
+          summary: |
+            {{ $labels.juju_application }} has no download-client relation bound
+          description: |
+            `download-client` is a required relation but it is not
+            currently bound. New movies will not download. Wire the
+            relation: `juju relate {{ $labels.juju_application }}
+            qbittorrent` (or `sabnzbd`).

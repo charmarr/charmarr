@@ -61,7 +61,7 @@ groups:
   - name: radarr.reliability.extended
     rules:
       - alert: RadarrSidecarFlapping
-        expr: changes(up{service="radarr"}[1h]) > 6
+        expr: changes(scraparr_services_up{scraparr_services="radarr"}[1h]) > 6
         labels:
           severity: warning
           component: radarr

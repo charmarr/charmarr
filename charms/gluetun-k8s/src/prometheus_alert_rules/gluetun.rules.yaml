@@ -17,18 +17,25 @@ groups:
             healthy.
 
       - alert: GluetunTunnelDown
-        expr: charmarr_vpn_connected{juju_charm="gluetun-k8s"} == 0
+        expr: |
+          charmarr_vpn_connected{juju_charm="gluetun-k8s"} == 0
+          or on (juju_application) (
+            max by (juju_application) (up{juju_charm="gluetun-k8s"}) == 1
+            unless on (juju_application) charmarr_vpn_connected{juju_charm="gluetun-k8s"}
+          )
         for: 5m
         labels:
           severity: critical
           component: gluetun
         annotations:
-          summary: Gluetun VPN tunnel not carrying traffic on {{ $labels.juju_unit }}
+          summary: Gluetun VPN tunnel not carrying traffic on {{ $labels.juju_application }}
           description: |
             The charm's own check through the tunnel fails: a request to
             Cloudflare from inside the pod gets no answer, or gluetun is not
             running. Gluetun's own metrics cannot show this, because its
             status and its cached public IP stay set after a tunnel dies.
+            Also fires while the charm reports no tunnel state at all, for
+            example when it is blocked on its config.
 
             Workloads behind this gateway (qbittorrent, sabnzbd, the arrs)
             lose external connectivity. Investigate immediately: check the
