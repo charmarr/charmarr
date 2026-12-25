@@ -37,6 +37,14 @@ REFUSED = HEAD_TYPE + bytes.fromhex(
     "742049443b20676f74202277726f6e67220039"
 )
 HANGUP = b""
+# Every connection starts with `is-leader --format=json`, to check that Juju still answers
+# the way this code reads it, so the recorded answers come second.
+CHECK = TRUE
+
+
+def second(recorded: bytes) -> bytes:
+    """A recorded answer to the first call on a connection, as the answer to the second."""
+    return recorded.replace(b"Main\x01\x01", b"Main\x01\x02", 1)
 
 
 class Juju:
@@ -107,7 +115,7 @@ def answer(number: int, output: bytes) -> bytes:
 def test_answers_look_like_those_of_the_real_command(
     juju: Juju, tools: HookTools, started: list[list[str]]
 ) -> None:
-    juju.answers = [TRUE, NOT_FOUND]
+    juju.answers = [CHECK, second(TRUE), NOT_FOUND.replace(b"Main\x01\x02", b"Main\x01\x03")]
 
     leader = tools.run(("/x/is-leader", "--format=json"), capture_output=True, encoding="utf-8")
     assert (leader.returncode, leader.stdout, leader.stderr) == (0, "true\n", "")
@@ -118,14 +126,14 @@ def test_answers_look_like_those_of_the_real_command(
 
     assert started == []
     for part in (b"the-context", os.getcwd().encode(), b"is-leader", b"--format=json"):
-        assert part in juju.questions[0]
+        assert part in juju.questions[1]
     assert b"ContextId" not in juju.questions[1], "types are described only once"
 
 
 def test_output_that_nobody_captures_is_passed_on(
     juju: Juju, tools: HookTools, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    juju.answers = [TRUE]
+    juju.answers = [CHECK, second(TRUE)]
 
     assert tools.run(["is-leader"], input="x").stdout is None
     assert capsys.readouterr().out == "true\n"
@@ -157,12 +165,18 @@ def test_a_secret_is_read_once_until_something_changes_it(juju: Juju, tools: Hoo
     def read(*extra: str) -> str:
         return tools.run(["secret-get", "x", *extra], capture_output=True, text=True).stdout
 
-    juju.answers = [TRUE, answer(2, b"set"), answer(3, b"new"), answer(4, b"newer")]
-    assert read() == read() == "true\n"
+    juju.answers = [
+        CHECK,
+        answer(2, b"old"),
+        answer(3, b""),
+        answer(4, b"new"),
+        answer(5, b"newer"),
+    ]
+    assert read() == read() == "old"
     tools.run(["secret-set", "x", "a=b"], capture_output=True)
     assert read() == "new"
     assert read("--refresh") == read("--refresh") == "newer"
-    assert len(juju.questions) == 4
+    assert len(juju.questions) == 5
 
 
 def secret(tools: HookTools, name: str = "x") -> str:
@@ -179,14 +193,14 @@ def next_hook(earlier: HookTools, dispatch_path: str, later: float = 1.0) -> Hoo
 
 def test_secrets_are_remembered_into_the_next_hook(juju: Juju, tools: HookTools) -> None:
     tools.begin("hooks/install", now=0.0)
-    juju.answers = [TRUE, answer(2, b"y")]
-    assert secret(tools) == "true\n"
+    juju.answers = [CHECK, answer(2, b"x"), answer(3, b"y")]
+    assert secret(tools) == "x"
     assert secret(tools, "y") == "y"
 
     later = next_hook(tools, "hooks/update-status")
 
-    assert (secret(later), secret(later, "y")) == ("true\n", "y")
-    assert len(juju.questions) == 2
+    assert (secret(later), secret(later, "y")) == ("x", "y")
+    assert len(juju.questions) == 3
 
 
 @pytest.mark.parametrize(
@@ -195,7 +209,7 @@ def test_secrets_are_remembered_into_the_next_hook(juju: Juju, tools: HookTools)
 )
 def test_a_hook_that_tells_of_a_change_asks_again(juju: Juju, tools: HookTools, hook: str) -> None:
     tools.begin("hooks/install", now=0.0)
-    juju.answers = [TRUE, first(b"new")]
+    juju.answers = [CHECK, answer(2, b"old"), CHECK, answer(2, b"new")]
     secret(tools)
 
     assert secret(next_hook(tools, hook)) == "new"
@@ -203,19 +217,19 @@ def test_a_hook_that_tells_of_a_change_asks_again(juju: Juju, tools: HookTools, 
 
 def test_secrets_are_asked_again_after_an_hour(juju: Juju, tools: HookTools) -> None:
     tools.begin("hooks/install", now=0.0)
-    juju.answers = [TRUE, first(b"new")]
+    juju.answers = [CHECK, answer(2, b"old"), CHECK, answer(2, b"new")]
     secret(tools)
 
     later = next_hook(tools, "hooks/update-status", later=3601.0)
     assert secret(later) == "new"
     # Asking again starts a new hour.
     assert secret(next_hook(later, "hooks/update-status", later=3602.0)) == "new"
-    assert len(juju.questions) == 2
+    assert len(juju.questions) == 4
 
 
 def test_a_damaged_report_keeps_nothing(juju: Juju, tools: HookTools) -> None:
     tools.begin("hooks/install", now=0.0)
-    juju.answers = [TRUE, first(b"new")]
+    juju.answers = [CHECK, answer(2, b"old"), CHECK, answer(2, b"new")]
     secret(tools)
     later = HookTools()
 
@@ -225,16 +239,27 @@ def test_a_damaged_report_keeps_nothing(juju: Juju, tools: HookTools) -> None:
     assert secret(later) == "new"
 
 
-@pytest.mark.parametrize("bad", [HANGUP, b"\x05junk!", HEAD_TYPE + b"\1\0", TRUE[:-3]])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        HANGUP,
+        b"\x05junk!",
+        HEAD_TYPE + b"\1\0",
+        TRUE[:-3],
+        TRUE.replace(b"Stdout", b"StdOut"),
+        first(b"yes\n"),
+        REFUSED,
+    ],
+)
 def test_a_question_without_an_answer_is_asked_by_the_real_command(
     juju: Juju, tools: HookTools, started: list[list[str]], bad: bytes
 ) -> None:
     juju.answers = [bad]
 
-    assert tools.run(["config-get"], capture_output=True).stdout == "from the real command"
     tools.run(["relation-set", "a=b"])
+    assert tools.run(["config-get"], capture_output=True).stdout == "from the real command"
 
-    assert started == [["config-get"], ["relation-set", "a=b"]]
+    assert started == [["relation-set", "a=b"], ["config-get"]]
     assert len(juju.questions) == 1
     assert not tools.lost
 
@@ -242,6 +267,8 @@ def test_a_question_without_an_answer_is_asked_by_the_real_command(
 def test_a_write_without_an_answer_is_never_repeated(
     juju: Juju, tools: HookTools, started: list[list[str]]
 ) -> None:
+    juju.answers = [CHECK]
+
     with pytest.raises(LostWriteError, match="relation-set"):
         tools.run(["relation-set", "a=b"])
 
@@ -252,7 +279,7 @@ def test_a_write_without_an_answer_is_never_repeated(
 def test_a_refused_write_did_not_happen_and_uses_the_real_command(
     juju: Juju, tools: HookTools, started: list[list[str]]
 ) -> None:
-    juju.answers = [REFUSED]
+    juju.answers = [CHECK, second(REFUSED)]
 
     tools.run(["relation-set", "a=b"])
 
@@ -287,7 +314,8 @@ def installed(juju: Juju, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("installed")
-def test_a_lost_write_is_remembered_even_if_the_error_is_swallowed() -> None:
+def test_a_lost_write_is_remembered_even_if_the_error_is_swallowed(juju: Juju) -> None:
+    juju.answers = [CHECK]
     assert not hooktools.lost_a_write()
     with pytest.raises(LostWriteError):
         subprocess.run(["status-set", "active"])

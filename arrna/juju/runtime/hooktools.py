@@ -18,7 +18,7 @@ import time
 from collections.abc import Sequence
 from typing import Any
 
-from arrna.juju.runtime.gob import ProtocolError, Reader, request
+from arrna.juju.runtime.gob import BYTES, INT, STRING, UINT, ProtocolError, Reader, request
 
 _REMEMBERED = {"secret-get", "secret-info-get"}
 # Remembered secrets are kept from one hook into the next, except in hooks that
@@ -87,6 +87,14 @@ _UNDERSTOOD = {
 
 type _Answer = tuple[int, bytes, bytes]
 
+# The fields of Juju's answers, as it describes them on a new connection.
+_ANSWER_FIELDS = sorted(
+    [
+        [("ServiceMethod", STRING), ("Seq", UINT), ("Error", STRING)],
+        [("Code", INT), ("Stdout", BYTES), ("Stderr", BYTES)],
+    ]
+)
+
 
 class LostWriteError(RuntimeError):
     """Juju may or may not have done what was asked, so the hook has to fail."""
@@ -107,6 +115,11 @@ class _Connection:
         self._socket.connect(f"\0{address[1:]}" if address.startswith("@") else address)
         self._reader = Reader(self._socket)
         self._number = 0
+        # A field Juju renamed would read as empty, not as an error, so before trusting
+        # anything, ask what only "true" or "false" can answer, and check the fields.
+        code, out, _ = self.ask("is-leader", ["--format=json"], None)
+        if code or out not in (b"true\n", b"false\n") or self._reader.fields() != _ANSWER_FIELDS:
+            raise _RefusedError("Juju's answers are not the ones this code knows")
 
     def ask(self, command: str, args: Sequence[str], stdin: bytes | None) -> _Answer:
         self._number += 1
@@ -198,7 +211,7 @@ class HookTools:
     def _ask(self, name: str, args: list[str], stdin: bytes | None) -> _Answer | None:
         try:
             self._connection = self._connection or _Connection()
-        except (OSError, KeyError, _RefusedError) as e:
+        except (OSError, KeyError, ProtocolError, _RefusedError) as e:
             return self._switch_off(e)
         try:
             return self._connection.ask(name, args, stdin)

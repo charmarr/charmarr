@@ -138,6 +138,10 @@ class Reader:
         self._stream = connection.makefile("rb")
         self._types: dict[int, list[tuple[str, int]]] = {}
 
+    def fields(self) -> list[list[tuple[str, int]]]:
+        """The fields of every type described so far, sorted."""
+        return sorted(self._types.values())
+
     def value(self) -> dict[str, Value]:
         while True:
             message = self._message()
