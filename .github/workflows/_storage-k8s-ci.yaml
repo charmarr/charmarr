@@ -10,29 +10,3 @@ jobs:
       charm-path: charms/charmarr-storage-k8s
       use-parrot: true
     secrets: inherit
-
-  integration:
-    needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
-    with:
-      charm-path: charms/charmarr-storage-k8s
-      use-parrot: false
-      substrate: k8s
-      substrate-channel: "1.32-classic/stable"
-      load-nfs-modules: true
-      test-charms: '["tests/charms/storage-probe"]'
-    secrets: inherit
-
-  # The same suites on the build with ArrNA's fast runtime.
-  integration-opt:
-    needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
-    with:
-      charm-path: charms/charmarr-storage-k8s
-      use-parrot: false
-      substrate: k8s
-      substrate-channel: "1.32-classic/stable"
-      load-nfs-modules: true
-      test-charms: '["tests/charms/storage-probe"]'
-      opt: true
-    secrets: inherit

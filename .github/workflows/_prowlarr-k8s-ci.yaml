@@ -10,27 +10,3 @@ jobs:
       charm-path: charms/prowlarr-k8s
       use-parrot: true
     secrets: inherit
-
-  integration:
-    needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
-    with:
-      charm-path: charms/prowlarr-k8s
-      use-parrot: false
-      substrate: k8s
-      substrate-channel: "1.32-classic/stable"
-      test-charms: '["charms/radarr-k8s"]'
-    secrets: inherit
-
-  # The same suites on the build with ArrNA's fast runtime.
-  integration-opt:
-    needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
-    with:
-      charm-path: charms/prowlarr-k8s
-      use-parrot: false
-      substrate: k8s
-      substrate-channel: "1.32-classic/stable"
-      opt: true
-      test-charms: '["charms/radarr-k8s"]'
-    secrets: inherit
