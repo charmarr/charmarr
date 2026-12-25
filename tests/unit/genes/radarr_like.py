@@ -76,6 +76,7 @@ class FakeArr:
         self.status = 200
         # Radarr can save a client yet answer the POST after our timeout.
         self.timed_out_posts = 0
+        self._saving: list[dict[str, Any]] = []
         self._ids = iter(range(1, 1000))
         self._started = 0
         self._base = ""
@@ -111,11 +112,17 @@ class FakeArr:
             case "GET", ["downloadclient"]:
                 return _ok([masked(client) for client in self.clients.values()])
             case "POST", ["downloadclient"]:
-                number = next(self._ids)
-                self.clients[number] = {**body, "id": number}
+                # A slow save lands only after the charm has looked again.
+                for slow in self._saving:
+                    number = next(self._ids)
+                    self.clients[number] = {**slow, "id": number}
+                self._saving.clear()
                 if self.timed_out_posts:
                     self.timed_out_posts -= 1
+                    self._saving.append(body)
                     raise PortError("No answer from localhost:7878 (ReadTimeout)")
+                number = next(self._ids)
+                self.clients[number] = {**body, "id": number}
                 return _ok(self.clients[number])
             case "PUT", ["downloadclient", number]:
                 self.clients[int(number)] = body
