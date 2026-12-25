@@ -88,6 +88,14 @@ def test_unreadable_gateway_data_leaves_the_routes(radarr: Radarr) -> None:
     assert names(pod(radarr)["spec"]["initContainers"]) == ["vpn-route-init"]
 
 
+def test_a_scoped_address_from_the_gateway_is_not_trusted(radarr: Radarr) -> None:
+    radarr.relate("vpn-gateway", "gluetun", {**GATEWAY, "cluster_cidrs": "fe80::%$(id)/128"})
+
+    radarr.settle()
+
+    assert ("ConfigMap", "radarr-gateway-client-config") not in radarr.fakes.kube.objects
+
+
 def test_waits_while_the_tunnel_is_down(radarr: Radarr) -> None:
     radarr.relate("vpn-gateway", "gluetun", {**GATEWAY, "vpn_connected": False})
 

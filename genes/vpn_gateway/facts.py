@@ -1,15 +1,30 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
+import re
+from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address, ip_network
 
 from pydantic import BaseModel, Field, field_validator
 
 from arrna import Fact, Settings
 
+_PLAIN = re.compile(r"[0-9A-Fa-f:./]+")
+
+
+def _plain[T: (IPv4Network | IPv6Network, IPv4Address | IPv6Address)](ip: T) -> T:
+    # ipaddress keeps any text after an IPv6 "%" as the scope ID, and the value reaches shell.
+    if not _PLAIN.fullmatch(str(ip)):
+        raise ValueError(f"not a plain address: {ip}")
+    return ip
+
 
 def split_cidrs(cidrs: str) -> list[IPv4Network | IPv6Network]:
-    return [ip_network(cidr, strict=False) for cidr in cidrs.replace(",", " ").split()]
+    """Normalized networks from a comma or space separated list."""
+    return [_plain(ip_network(cidr, strict=False)) for cidr in cidrs.replace(",", " ").split()]
+
+
+def split_addresses(addresses: str) -> list[IPv4Address | IPv6Address]:
+    return [_plain(ip_address(address)) for address in addresses.replace(",", " ").split()]
 
 
 class VpnGatewayData(BaseModel):
@@ -32,16 +47,14 @@ class VpnGatewayData(BaseModel):
     @field_validator("cluster_cidrs")
     @classmethod
     def _networks(cls, value: str) -> str:
-        if not split_cidrs(value):
+        if not (networks := split_cidrs(value)):
             raise ValueError("no cluster CIDRs")
-        return value
+        return ",".join(str(n) for n in networks)
 
     @field_validator("cluster_dns_ip")
     @classmethod
     def _addresses(cls, value: str) -> str:
-        for address in value.split():
-            ip_address(address)
-        return value
+        return " ".join(str(a) for a in split_addresses(value))
 
 
 class VpnGatewayRequest(BaseModel):
