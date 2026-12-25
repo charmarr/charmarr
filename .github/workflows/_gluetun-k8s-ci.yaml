@@ -8,5 +8,6 @@ jobs:
     uses: charmarr/.github/.github/workflows/charm-ci.yaml@v3
     with:
       charm-path: charms/gluetun-k8s
-      use-parrot: true
+      # Parrot pushes its fixes to the PR, so a merge has nothing for it to push to.
+      use-parrot: ${{ github.event_name == 'pull_request' }}
     secrets: inherit
