@@ -6,6 +6,7 @@
 import base64
 import hashlib
 import json
+import re
 import secrets
 from collections.abc import Sequence
 from itertools import pairwise
@@ -17,7 +18,6 @@ from arrna._peers import gather_peers
 from arrna.ports import ExecResult, HttpResponse, PortError
 from arrna.testing import App
 from genes import qbittorrent, storage_client, topology, vpn_client
-from genes.qbittorrent import config
 from genes.qbittorrent.facts import CONFIG_FILE
 from genes.vpn_client.facts import EgressSettings
 
@@ -89,11 +89,20 @@ class FakeQBittorrent:
         raw = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 100000)
         stored = f"{base64.b64encode(salt).decode()}:{base64.b64encode(raw).decode()}"
         files = self._app.fakes.files
-        text = files.read("qbittorrent", CONFIG_FILE)
-        # As qBittorrent 5.3 writes it: quoted, in [WebUI].
-        files.content["qbittorrent", CONFIG_FILE] = config.edit(
-            text, {"Password_PBKDF2": f'"@ByteArray({stored})"'}
-        )
+        text = files.read("qbittorrent", CONFIG_FILE) or ""
+        files.content["qbittorrent", CONFIG_FILE] = _store_as_5_3(text, stored)
+
+
+def _store_as_5_3(text: str, hashed: str) -> str:
+    """The hash where qBittorrent 5.3 writes it: quoted, in [WebUI]. Old copies stay."""
+    line = f'Password_PBKDF2="@ByteArray({hashed})"'
+    section = re.search(r"^\[WebUI\]\n(?:(?!\[).*\n?)*", text, re.MULTILINE)
+    if section is None:
+        return f"{text}\n[WebUI]\n{line}\n".lstrip("\n")
+    body, found = re.subn(r"^Password_PBKDF2=.*$", lambda _: line, section[0], flags=re.MULTILINE)
+    if not found:
+        body = body.replace("\n", f"\n{line}\n", 1)
+    return text[: section.start()] + body + text[section.end() :]
 
 
 class QBittorrent:

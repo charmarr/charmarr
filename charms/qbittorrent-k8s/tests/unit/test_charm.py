@@ -4,6 +4,7 @@
 """What qBittorrent, the cluster and Juju look like after a hook."""
 
 import os
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ from typing import Any
 import ops
 import pytest
 from conftest import MODEL, QBittorrent, login, manager, published, storage, vpn
-from genes.qbittorrent.config import password_matches
+from genes.qbittorrent.config import generate_hash, password_matches
 from ops import testing
 
 BLOCKED = "Waiting for vpn-gateway relation (or set unsafe-mode=true)"
@@ -145,6 +146,28 @@ def test_a_hash_the_app_wrote_itself_is_not_replaced(qbit: QBittorrent) -> None:
 
     assert qbit.conf.read_text() == before
     assert qbit.qbittorrent.password_changes == 0
+
+
+def test_a_login_in_the_old_place_moves_to_webui_without_changing_it(qbit: QBittorrent) -> None:
+    state = qbit.reconcile(open_state(qbit))
+    hashed = generate_hash(login(state)["password"])
+    qbit.conf.write_text(
+        f"[Preferences]\nWebUI\\Username=charmarr\nWebUI\\Password_PBKDF2={hashed}\n"
+    )
+
+    state = qbit.reconcile(state)
+
+    conf = qbit.conf.read_text()
+    in_webui = rf"^\[WebUI\]\n(?:(?!\[).*\n)*Password_PBKDF2={re.escape(hashed)}$"
+    assert re.search(in_webui, conf, re.MULTILINE)
+    assert "WebUI\\Password_PBKDF2" not in conf
+    assert qbit.qbittorrent.password_changes == 0
+    writes = list(qbit.qbittorrent.writes)
+
+    qbit.reconcile(state)
+
+    assert qbit.conf.read_text() == conf
+    assert qbit.qbittorrent.writes == writes
 
 
 def test_a_wrong_hash_is_replaced_before_the_app_runs(qbit: QBittorrent) -> None:

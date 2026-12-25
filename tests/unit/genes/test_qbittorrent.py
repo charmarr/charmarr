@@ -1,6 +1,8 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
+import re
+
 import pytest
 from qbittorrent_like import QBittorrent
 
@@ -8,6 +10,7 @@ from arrna import Peer, Peers
 from genes.download_clients.facts import DownloadClientRequest
 from genes.download_clients.offer import categories
 from genes.qbittorrent import config
+from genes.qbittorrent.facts import CONFIG_FILE
 from genes.vpn_client.decide import unsafe_mode_gauge
 from genes.vpn_client.facts import EgressSettings
 
@@ -70,6 +73,36 @@ def test_the_login_changes_in_the_file_while_the_app_is_stopped() -> None:
     qbit.run(rotate=["credentials"])
 
     assert config.password_matches(qbit.conf(), qbit.password)
+    assert len(qbit.api.posts) == posts
+
+
+def _section(content: str, name: str) -> dict[str, str]:
+    found = re.search(rf"^\[{name}\]\n((?:(?!\[).*\n?)*)", content, re.MULTILINE)
+    lines = found[1].splitlines() if found else []
+    return dict(line.split("=", 1) for line in lines if "=" in line)
+
+
+def test_a_login_in_the_old_place_moves_to_webui_without_changing_it() -> None:
+    qbit = QBittorrent()
+    qbit.settle()
+    hashed = config.generate_hash(qbit.password)
+    files = qbit.app.fakes.files
+    files.content["qbittorrent", CONFIG_FILE] = (
+        f"[Preferences]\nWebUI\\Username=charmarr\nWebUI\\Password_PBKDF2={hashed}\n"
+    )
+    posts = len(qbit.api.posts)
+
+    qbit.settle()
+
+    assert _section(qbit.conf(), "WebUI")["Password_PBKDF2"] == hashed
+    assert _section(qbit.conf(), "WebUI")["Username"] == "charmarr"
+    assert "WebUI\\Password_PBKDF2" not in _section(qbit.conf(), "Preferences")
+    assert not [p for p in qbit.api.posts[posts:] if "web_ui_password" in p[1].get("json", "")]
+    writes, posts = qbit.app.fakes.writes, len(qbit.api.posts)
+
+    qbit.settle()
+
+    assert qbit.app.fakes.writes == writes
     assert len(qbit.api.posts) == posts
 
 

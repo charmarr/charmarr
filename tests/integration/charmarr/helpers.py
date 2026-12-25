@@ -20,6 +20,8 @@ from typing import Any
 import jubilant
 import yaml
 
+from genes.qbittorrent.config import stored_hash
+
 ROOT = Path(__file__).resolve().parents[3]
 WG_SERVER = ROOT / "charms/gluetun-k8s/tests/integration/wg-server.yaml"
 
@@ -228,14 +230,20 @@ def line(juju: jubilant.Juju, app: str, path: str, start: str) -> str:
     return found[0].removeprefix(start).strip()
 
 
+def qbittorrent_hash(juju: jubilant.Juju) -> str | None:
+    """The WebUI password hash, where qBittorrent 5.3 keeps it or where it was before."""
+    conf = run(juju, "qbittorrent", "cat /config/qBittorrent/config/qBittorrent.conf")
+    # qBittorrent quotes the value when it writes the file itself, the charm does not.
+    found = stored_hash(conf)
+    return found.strip('"') if found else None
+
+
 def keys(juju: jubilant.Juju) -> dict[str, str | None]:
     """The keys and logins each app works with, read from the app's own files, if it made them."""
-    readers: dict[str, Callable[[], str]] = {
+    readers: dict[str, Callable[[], str | None]] = {
         **{app: lambda a=app: arr_settings(juju, a)["key"] for app in ARR_API},
         "sabnzbd": lambda: line(juju, "sabnzbd", "/config/sabnzbd.ini", "api_key = "),
-        "qbittorrent": lambda: line(
-            juju, "qbittorrent", "/config/qBittorrent/qBittorrent.conf", "WebUI\\Password_PBKDF2="
-        ),
+        "qbittorrent": lambda: qbittorrent_hash(juju),
         "seerr": lambda: json.loads(run(juju, "seerr", "cat /app/config/settings.json"))["main"][
             "apiKey"
         ],
