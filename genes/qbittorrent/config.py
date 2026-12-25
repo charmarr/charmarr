@@ -55,14 +55,20 @@ def stored_hash(content: str | None) -> str | None:
 
 def password_matches(content: str | None, password: str) -> bool:
     """Whether the hash qBittorrent uses is the hash of `password`."""
-    found = _STORED.match(stored_hash(content) or "")
+    return matching_hash(content, password) is not None
+
+
+def matching_hash(content: str | None, password: str) -> str | None:
+    """The hash qBittorrent uses, if it is the hash of `password`."""
+    stored = stored_hash(content)
+    found = _STORED.match(stored or "")
     if found is None:
-        return False
+        return None
     try:
         salt = base64.b64decode(found.group(1), validate=True)
     except ValueError:
-        return False
-    return hmac.compare_digest(_digest(password, salt), found.group(2))
+        return None
+    return stored if hmac.compare_digest(_digest(password, salt), found.group(2)) else None
 
 
 def edit(content: str | None, values: dict[str, str]) -> str:
