@@ -1,0 +1,17 @@
+name: "VPN kill switch: Integration"
+
+on:
+  workflow_call:
+
+jobs:
+  # tests/charms/vpn-probe: a pod behind the kill switch, checked from inside on a cluster.
+  # The probe is never released, so the suite packs its own.
+  integration:
+    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
+    with:
+      charm-path: tests/charms/vpn-probe
+      use-parrot: false
+      substrate: k8s
+      substrate-channel: "1.32-classic/stable"
+      opt: true
+    secrets: inherit
