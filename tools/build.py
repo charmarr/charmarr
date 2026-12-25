@@ -104,6 +104,8 @@ def pack(charm: Path, *, opt: bool = False) -> list[Path]:
     staged = stage(charm)
     if opt and not (staged / RUNTIME).exists():
         raise SystemExit(f"{charm.name} does not use arrna, so it cannot get the fast runtime")
+    # charmcraft keeps the part's old output, so a file deleted from the charm would still ship.
+    subprocess.run(["charmcraft", "clean", "charm"], cwd=staged, check=True)
     subprocess.run(["charmcraft", "pack"], cwd=staged, check=True)
     if opt:
         script = (staged / RUNTIME).read_text().replace("BUILD_ID", content_hash(staged)[:16])

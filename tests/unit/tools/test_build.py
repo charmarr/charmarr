@@ -131,3 +131,20 @@ def test_charm_without_arrna_packs_but_gets_no_runtime(
     assert [f.name for f in build.pack(repo / "charms/a")] == ["a.charm"]
     with pytest.raises(SystemExit, match="cannot get the fast runtime"):
         build.pack(repo / "charms/a", opt=True)
+
+
+def test_the_charm_part_is_cleaned_before_each_pack(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands: list[list[str]] = []
+
+    def charmcraft(command: list[str], cwd: Path, check: bool) -> None:
+        commands.append(command)
+        (cwd / "a.charm").write_text("packed")
+
+    monkeypatch.setattr(build.subprocess, "run", charmcraft)
+    monkeypatch.setattr(build.stage, "__defaults__", (repo,))
+
+    build.pack(repo / "charms/a")
+
+    assert commands == [["charmcraft", "clean", "charm"], ["charmcraft", "pack"]]
