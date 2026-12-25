@@ -37,7 +37,7 @@ Until phase 7, every merge to `main` publishes to `latest/edge`. So phases 2 to 
 - **Ported:** radarr, sonarr, prowlarr, qbittorrent, sabnzbd, plex, jellyfin, seerr, gluetun, flaresolverr, storage, crowsnest.
 - **Not ported:** overseerr (deprecated), multimeter (retired in phase 8).
 - **Juju is the source of truth.** Whatever Juju models (relations, config, secrets) always wins, and drift is overwritten. What Juju does not model (UI preferences, watch history) is never touched.
-- **Every release has two builds:** the default one runs the usual `ops` way. The fast runtime is opt-in, on tracks ending in `-opt`. See phase 7.
+- **Releases use the fast runtime:** only the opt build is released, on `latest` first. The plain build is tested but not released. See phase 7.
 - **Istio and mesh are dropped completely.** This is a breaking release.
 - **`charmarr-lib` is absorbed** into this repo gene by gene. The old repo stays frozen for `track/1`.
 - **Speed lives in the framework.** Genes and charms contain no performance code.
@@ -48,7 +48,7 @@ Until phase 7, every merge to `main` publishes to `latest/edge`. So phases 2 to 
 
 ## Still open
 
-- Which track ArrNA ships on. Suggested: track 2, since no `track/2` branch exists yet.
+- When track 2 is released: after the user has run `latest` in their lab for a while.
 
 The contract and the reasons behind it are in [adr-001-contract.md](adr-001-contract.md).
 

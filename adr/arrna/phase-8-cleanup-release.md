@@ -22,7 +22,9 @@
 
 ## Release
 
-1. The user picks the track. Suggested: track 2.
+Not part of this phase's first pass: the user runs `latest` in their lab for a while first, probably a couple of months. Until then only `latest/edge` is released, by the weekly run.
+
+1. Track 2, from the opt build only.
 2. Create the track branch and request the track on Charmhub.
 3. Upgrade a full `1/stable` deployment to the new version. Check that API keys, settings, libraries and media survive.
 4. The user starts the manual track release.
