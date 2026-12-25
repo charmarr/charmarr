@@ -135,8 +135,9 @@ def test_categories_are_named_after_the_app_and_filed_by_manager(
     [
         (None, False),
         ("", False),
-        ("[Preferences]\nWebUI\\Password_PBKDF2=@ByteArray(!!:!!)\n", False),
-        ("[Preferences]\nWebUI\\Username=x\n", False),
+        ("[WebUI]\nPassword_PBKDF2=@ByteArray(!!:!!)\n", False),
+        ("[WebUI]\nUsername=x\n", False),
+        ("[Other]\nPassword_PBKDF2=@ByteArray(c2FsdA==:aGFzaA==)\n", False),
     ],
 )
 def test_a_missing_or_broken_hash_never_matches(content: str | None, matches: bool) -> None:
@@ -147,16 +148,37 @@ def test_a_hash_matches_its_own_password_and_no_other_in_either_form() -> None:
     stored = config.generate_hash("secret")
 
     for line in (stored, f'"{stored}"'):
-        content = f"[Preferences]\nWebUI\\Password_PBKDF2={line}\n"
-        assert config.password_matches(content, "secret")
-        assert not config.password_matches(content, "other")
+        for content in (
+            f"[WebUI]\nPassword_PBKDF2={line}\n",
+            f"[Preferences]\nWebUI\\Password_PBKDF2={line}\n",
+        ):
+            assert config.password_matches(content, "secret")
+            assert not config.password_matches(content, "other")
 
 
-def test_editing_sets_keys_and_keeps_everything_else() -> None:
-    content = "[BitTorrent]\nA=1\n\n[Preferences]\nB=2\nC=3\n"
+def test_the_hash_in_webui_wins_over_an_old_copy() -> None:
+    old, new = config.generate_hash("old"), config.generate_hash("new")
+    content = f"[Preferences]\nWebUI\\Password_PBKDF2={old}\n[WebUI]\nPassword_PBKDF2={new}\n"
+
+    assert config.password_matches(content, "new")
+    assert not config.password_matches(content, "old")
+
+
+def test_editing_sets_keys_in_webui_and_keeps_everything_else() -> None:
+    content = "[BitTorrent]\nA=1\n\n[WebUI]\nB=2\nC=3\n"
 
     edited = config.edit(content, {"B": "9", "D": "4"})
 
-    assert edited == "[BitTorrent]\nA=1\n\n[Preferences]\nD=4\nB=9\nC=3\n"
-    assert config.edit(None, {"B": "9"}) == "[Preferences]\nB=9\n"
-    assert config.edit("[Other]\nX=1\n", {"B": "9"}) == "[Preferences]\nB=9\n[Other]\nX=1\n"
+    assert edited == "[BitTorrent]\nA=1\n\n[WebUI]\nD=4\nB=9\nC=3\n"
+    assert config.edit(None, {"B": "9"}) == "[WebUI]\nB=9\n"
+    assert config.edit("[Other]\nX=1\n", {"B": "9"}) == "[WebUI]\nB=9\n[Other]\nX=1\n"
+
+
+def test_editing_drops_the_old_copy_of_a_key_only() -> None:
+    content = "[Preferences]\nWebUI\\B=2\nWebUI\\Port=8080\nGeneral\\X=1\n[Other]\nWebUI\\B=5\n"
+
+    edited = config.edit(content, {"B": "9"})
+
+    assert edited == (
+        "[WebUI]\nB=9\n[Preferences]\nWebUI\\Port=8080\nGeneral\\X=1\n[Other]\nWebUI\\B=5\n"
+    )

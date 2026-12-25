@@ -6,7 +6,6 @@
 import base64
 import hashlib
 import json
-import re
 import secrets
 from collections.abc import Sequence
 from itertools import pairwise
@@ -18,6 +17,7 @@ from arrna._peers import gather_peers
 from arrna.ports import ExecResult, HttpResponse, PortError
 from arrna.testing import App
 from genes import qbittorrent, storage_client, topology, vpn_client
+from genes.qbittorrent import config
 from genes.qbittorrent.facts import CONFIG_FILE
 from genes.vpn_client.facts import EgressSettings
 
@@ -89,11 +89,10 @@ class FakeQBittorrent:
         raw = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 100000)
         stored = f"{base64.b64encode(salt).decode()}:{base64.b64encode(raw).decode()}"
         files = self._app.fakes.files
-        text = files.read("qbittorrent", CONFIG_FILE) or "[Preferences]\n"
-        text = re.sub(r"^WebUI\\Password_PBKDF2=.*\n?", "", text, flags=re.MULTILINE)
-        line = f'WebUI\\Password_PBKDF2="@ByteArray({stored})"'
-        files.content["qbittorrent", CONFIG_FILE] = text.replace(
-            "[Preferences]", f"[Preferences]\n{line}", 1
+        text = files.read("qbittorrent", CONFIG_FILE)
+        # As qBittorrent 5.3 writes it: quoted, in [WebUI].
+        files.content["qbittorrent", CONFIG_FILE] = config.edit(
+            text, {"Password_PBKDF2": f'"@ByteArray({stored})"'}
         )
 
 
