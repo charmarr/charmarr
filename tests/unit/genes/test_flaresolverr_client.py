@@ -41,6 +41,15 @@ def test_a_second_run_writes_nothing(prowlarr: Prowlarr) -> None:
     assert prowlarr.fakes.http.writes == writes
 
 
+def test_a_post_saved_after_it_timed_out_leaves_one_proxy(prowlarr: Prowlarr) -> None:
+    prowlarr.api.timed_out_posts = 1
+
+    with_flaresolverr(prowlarr)
+
+    assert prowlarr.api.timed_out_posts == 0
+    assert proxies(prowlarr) == [("FlareSolverr", FLARE["url"], ["flaresolverr"])]
+
+
 def test_a_moved_flaresolverr_is_updated_in_place(prowlarr: Prowlarr) -> None:
     with_flaresolverr(prowlarr)
     before = list(prowlarr.api.proxies)

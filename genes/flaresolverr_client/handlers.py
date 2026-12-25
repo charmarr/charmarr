@@ -22,7 +22,13 @@ def add_proxy(effect: FlareProxy, http: Http) -> bool:
         tag = api.call(http, "POST", "/tag", {"label": TAG})
         changed = True
     wanted = _proxy(effect.url, tag["id"])
-    current = _find(api, http)
+    found = _found(api, http)
+    current = found[0] if found else None
+    # A POST that timed out may still have been saved, and then added again.
+    for duplicate in found[1:]:
+        logger.info("Removing duplicate FlareSolverr proxy (id %s)", duplicate["id"])
+        api.call(http, "DELETE", f"/indexerProxy/{duplicate['id']}")
+        changed = True
     if current is None:
         logger.info("Adding FlareSolverr proxy")
         api.call(http, "POST", "/indexerProxy", wanted)
@@ -44,17 +50,19 @@ def add_proxy(effect: FlareProxy, http: Http) -> bool:
 
 
 def remove_proxy(effect: FlareProxy, http: Http) -> bool:
-    current = _find(effect.api, http)
-    if current is None:
-        return False
-    logger.info("Removing FlareSolverr proxy")
-    effect.api.call(http, "DELETE", f"/indexerProxy/{current['id']}")
-    return True
+    found = _found(effect.api, http)
+    for current in found:
+        logger.info("Removing FlareSolverr proxy")
+        effect.api.call(http, "DELETE", f"/indexerProxy/{current['id']}")
+    return bool(found)
 
 
-def _find(api: ArrApi, http: Http) -> dict[str, Any] | None:
+def _found(api: ArrApi, http: Http) -> list[dict[str, Any]]:
+    """FlareSolverr proxies, oldest first."""
     proxies = api.call(http, "GET", "/indexerProxy")
-    return next((p for p in proxies if p["implementation"] == IMPLEMENTATION), None)
+    return sorted(
+        (p for p in proxies if p["implementation"] == IMPLEMENTATION), key=lambda p: p["id"]
+    )
 
 
 def _host(proxy: dict[str, Any]) -> Any:
