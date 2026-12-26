@@ -103,30 +103,130 @@ def test_the_firewall_is_up_before_the_routes_change(client: Client) -> None:
     client.run()
 
     command = client.init_command()
-    assert command.startswith("/bin/sh -eu /config/killswitch.sh\n")
+    assert command.startswith("/bin/sh -eu /config/killswitch.sh || exit 1\n")
     assert command.index("killswitch.sh") < command.index("/bin/client_init.sh")
+
+
+# A pod network namespace: its main route table and whether vxlan0 exists, in files.
+_IP = """\
+#!/bin/sh
+table={state}/routes
+[ "$1" = -4 ] && shift
+case "$1 $2" in
+"route show" | "route ")
+    case "$3" in
+    default) grep '^default ' "$table" ;;
+    *) cat "$table" ;;
+    esac ;;
+"route flush") : > "$table" ;;
+"route add")
+    shift 2
+    if awk -v dst="$1" '$1 == dst {{found = 1}} END {{exit !found}}' "$table"; then
+        echo "RTNETLINK answers: File exists" >&2
+        exit 2
+    fi
+    echo "$*" >> "$table" ;;
+"route del")
+    dst=$3
+    [ "$dst" = 0/0 ] && dst=default
+    awk -v dst="$dst" '$1 != dst' "$table" > "$table.new" && mv "$table.new" "$table" ;;
+"link show") [ -e {state}/vxlan0 ] ;;
+"link del") rm {state}/vxlan0 ;;
+"link add") touch {state}/vxlan0 ;;
+addr*) [ -e {state}/vxlan0 ] && echo "4: vxlan0: <BROADCAST,MULTICAST,UP>" || true ;;
+*) echo "unexpected ip $*" >&2; exit 64 ;;
+esac
+"""
+# What pod-gateway's client_init.sh does to the routes, failing until attempt {succeeds}.
+_CLIENT_INIT = """\
+#!/bin/sh
+set -e
+echo try >> {state}/tries
+if ip addr | grep -q vxlan0; then
+    ip link del vxlan0
+else
+    K8S_GW_IP=$(ip route | awk '/default/ {{ print $3 }}')
+    ip route add 10.1.0.0/16 via "$K8S_GW_IP" || true
+fi
+ip route del 0/0 || true
+if [ -n "$K8S_GW_IP" ]; then
+    ip route add 10.1.7.20 via "$K8S_GW_IP"
+fi
+[ "$(wc -l < {state}/tries)" -ge {succeeds} ]
+ip link add vxlan0
+ip route add default via 172.16.0.1 dev vxlan0
+"""
+_PRISTINE = ["169.254.1.1 dev eth0 scope link", "default via 169.254.1.1 dev eth0"]
+
+
+def _pod(client: Client, tmp_path: Path, *, succeeds: int, attempts: int = 120) -> Path:
+    """The init command as a script, in a fake pod network namespace under tmp_path."""
+    client.run()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (tmp_path / "routes").write_text("\n".join(_PRISTINE) + "\n")
+    for name, text in [("ip", _IP), ("client_init.sh", _CLIENT_INIT)]:
+        (bin_dir / name).write_text(text.format(state=tmp_path, succeeds=succeeds))
+        (bin_dir / name).chmod(0o755)
+    (tmp_path / "killswitch.sh").write_text(f"echo up > {tmp_path}/firewall\n")
+    script = (
+        client.init_command()
+        .replace("/tmp/", f"{tmp_path}/")
+        .replace("/config/killswitch.sh", str(tmp_path / "killswitch.sh"))
+        .replace("/bin/client_init.sh", str(bin_dir / "client_init.sh"))
+        .replace("cp /usr/bin/dig", "true")
+        .replace("sleep 5", "true")
+        .replace("attempts=120", f"attempts={attempts}")
+    )
+    path = tmp_path / "init.sh"
+    path.write_text(script)
+    return path
+
+
+def _start(script: Path) -> subprocess.CompletedProcess[str]:
+    env = {"PATH": f"{script.parent}/bin:/usr/bin:/bin"}
+    return subprocess.run(
+        ["/bin/sh", "-c", script.read_text()], capture_output=True, text=True, timeout=10, env=env
+    )
 
 
 def test_the_init_waits_for_a_gateway_that_is_not_ready_yet(
     client: Client, tmp_path: Path
 ) -> None:
-    client.run()
-    init = client.init_command().split("\n", 1)[1]
-    # Fails twice, as when the gateway's pod restarts, then gets through.
-    fake = tmp_path / "client_init.sh"
-    fake.write_text(
-        f"#!/bin/sh\necho try >> {tmp_path}/tries\n[ $(wc -l < {tmp_path}/tries) -ge 3 ]\n"
-    )
-    fake.chmod(0o755)
-    script = init.replace("/bin/client_init.sh", str(fake)).replace("sleep 5", "true")
-    script = script.replace("ip route show default", "echo default").replace(
-        "cp /usr/bin/dig", "true"
-    )
-
-    done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, timeout=10)
+    # Fails twice after routing to the gateway, as when the gateway's pod restarts.
+    done = _start(_pod(client, tmp_path, succeeds=3))
 
     assert done.returncode == 0, done.stderr
     assert (tmp_path / "tries").read_text().count("try") == 3
+    assert "File exists" not in done.stderr
+    assert (tmp_path / "routes").read_text().splitlines() == [
+        "169.254.1.1 dev eth0 scope link",
+        "10.1.0.0/16 via 169.254.1.1",
+        "10.1.7.20 via 169.254.1.1",
+        "default via 172.16.0.1 dev vxlan0",
+    ]
+
+
+def test_the_init_gives_up_on_a_gateway_that_never_comes(client: Client, tmp_path: Path) -> None:
+    done = _start(_pod(client, tmp_path, succeeds=99, attempts=4))
+
+    assert done.returncode != 0
+    assert (tmp_path / "tries").read_text().count("try") == 4
+    # A restarted init container starts again from the pod's own routes.
+    assert (tmp_path / "routes").read_text().splitlines() == _PRISTINE
+
+
+def test_a_failed_kill_switch_stops_the_pod_before_any_route_changes(
+    client: Client, tmp_path: Path
+) -> None:
+    script = _pod(client, tmp_path, succeeds=1)
+    (tmp_path / "killswitch.sh").write_text("false\necho up\n")
+
+    done = _start(script)
+
+    assert done.returncode != 0
+    assert not (tmp_path / "tries").exists()
+    assert (tmp_path / "routes").read_text().splitlines() == _PRISTINE
 
 
 def test_old_policies_stay_until_the_pod_has_the_firewall(client: Client) -> None:

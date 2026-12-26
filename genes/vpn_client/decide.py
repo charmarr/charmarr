@@ -23,30 +23,44 @@ HASH = "charmarr.io/gateway-client-config-hash"
 _UNCONFINED_DIG = "mkdir -p /tmp/bin && cp /usr/bin/dig /tmp/bin/dig && export PATH=/tmp/bin:$PATH"
 # The gateway may still be starting, or restarting its own pod. Failing would crash the
 # container and show the app in error until a retry got through, so it retries here instead.
-# A route left by an earlier attempt that failed halfway would make the next one fail too.
+# client_init.sh changes the routes as it goes and fails on routes an earlier attempt left,
+# so each retry starts from the routes the pod had before the first.
 _INIT_COMMAND = (
     f"{_UNCONFINED_DIG}\n"
     + """\
-attempt=0
-until (
-    if ! ip route show default | grep -q .; then
-        restored_default_gw=$(ip route show | awk '/ via / {print $3; exit}')
-        if [ -n "$restored_default_gw" ]; then
-            echo "Restoring default route via $restored_default_gw left by a failed attempt"
-            ip route add default via "$restored_default_gw"
-        fi
+attempts=120
+pristine=/tmp/pristine-routes
+# A restarted init container finds the routes its predecessor left halfway.
+if ! ip route show default | grep -q .; then
+    restored_default_gw=$(ip route show | awk '/ via / {print $3; exit}')
+    if [ -n "$restored_default_gw" ]; then
+        echo "Restoring default route via $restored_default_gw left by a failed attempt"
+        ip route add default via "$restored_default_gw"
     fi
-    /bin/client_init.sh
-); do
+fi
+ip -4 route show table main > "$pristine"
+restore_routes() {
+    if ip link show vxlan0 > /dev/null 2>&1; then
+        ip link del vxlan0 || return 1
+    fi
+    ip -4 route flush table main || return 1
+    # The default route needs its gateway's link route back first.
+    { grep -v ' via ' "$pristine"; grep ' via ' "$pristine"; } | while read -r route; do
+        ip route add $route || exit 1
+    done
+}
+attempt=1
+until /bin/client_init.sh; do
+    restore_routes || exit 1
+    [ "$attempt" -lt "$attempts" ] || exit 1
     attempt=$((attempt + 1))
-    [ "$attempt" -lt 120 ] || exit 1
-    echo "The VPN gateway is not ready yet, retrying in 5s"
+    echo "The VPN gateway is not ready yet, retrying in 5s (attempt $attempt of $attempts)"
     sleep 5
 done
 """
 )
 # Before the routes change, so the pod is never open. If it fails, the pod does not start.
-_GUARDED_INIT_COMMAND = f"/bin/sh -eu {kill_switch.SCRIPT_PATH}\n{_INIT_COMMAND}"
+_GUARDED_INIT_COMMAND = f"/bin/sh -eu {kill_switch.SCRIPT_PATH} || exit 1\n{_INIT_COMMAND}"
 # The script ignores TERM, which holds every pod restart for the whole grace period.
 _SIDECAR_COMMAND = (
     f"{_UNCONFINED_DIG}; "
