@@ -37,7 +37,7 @@ Charmarr plugs into all five via standard Juju relations.
 
     ---
 
-    Workloadless fleet observability charm: relation graph, SLOs, alerts.
+    Workloadless fleet observability charm: relation graph and SLOs.
 
     [:octicons-arrow-right-24: Read more](crowsnest.md)
 
