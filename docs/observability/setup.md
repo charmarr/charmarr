@@ -12,6 +12,7 @@ Not every charm exposes every observability relation. Verified against the publi
 | flaresolverr | ✅ | ✅ | ✅ | ✅ | ✅ |
 | gluetun | ✅ | ✅ | ✅ | ✅ | ✅ |
 | plex | ✅ | ✅ | ✅ | ✅ | ✅ |
+| jellyfin | ✅ | ✅ | ✅ | ✅ | ✅ |
 | prowlarr | ✅ | ✅ | ✅ | ✅ | ✅ |
 | qbittorrent | ✅ | ✅ | ✅ | ✅ | ✅ |
 | radarr | ✅ | ✅ | ✅ | ✅ | ✅ |
