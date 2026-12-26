@@ -1,0 +1,26 @@
+# An NFS server inside the test model, for the native-nfs backend. It exports an empty
+# directory at "/" (NFSv4).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: nfs-server}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: nfs-server}}
+  template:
+    metadata: {labels: {app: nfs-server}}
+    spec:
+      containers:
+      - name: nfs
+        image: itsthenetwork/nfs-server-alpine:12
+        env: [{name: SHARED_DIRECTORY, value: /export}]
+        securityContext: {privileged: true}
+        ports: [{containerPort: 2049, name: nfs}]
+        volumeMounts: [{name: export, mountPath: /export}]
+      volumes: [{name: export, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: nfs-server}
+spec:
+  selector: {app: nfs-server}
+  ports: [{port: 2049, targetPort: 2049, name: nfs}]

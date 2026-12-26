@@ -66,3 +66,19 @@ groups:
             provisioner has not honored the binding). Inspect:
             `kubectl get jobs -n <model> | grep permission-check` and
             `kubectl describe pod <permission-check-pod>`.
+
+  - name: charmarr-storage.topology
+    rules:
+      - alert: CharmarrStorageOrphaned
+        expr: charmarr_relation_bound{relation="media-storage", role="provides"} == 0
+        for: 15m
+        labels:
+          severity: warning
+          component: storage
+        annotations:
+          summary: charmarr-storage has no consumers
+          description: |
+            charmarr-storage provides `media-storage` but no charm in the
+            stack is mounting it. Either an in-progress deploy (ignore)
+            or the operator forgot to wire the arrs, download clients and
+            media servers to shared storage.

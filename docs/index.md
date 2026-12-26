@@ -114,7 +114,7 @@ And you're done. Charmarr begins autonomously wiring up the apps for you.
 
     Public traffic stays anonymized always via Gluetun. And protected with a double layered kill switch. Meaning no leaks, ever.
 
--   :material-radar: **o11y, out of the box**
+-   :material-radar: **Observability, out of the box**
 
     ---
 

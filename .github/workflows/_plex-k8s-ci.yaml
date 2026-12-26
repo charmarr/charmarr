@@ -5,18 +5,9 @@ on:
 
 jobs:
   quality:
-    uses: charmarr/.github/.github/workflows/charm-ci.yaml@v2
+    uses: charmarr/.github/.github/workflows/charm-ci.yaml@v3
     with:
       charm-path: charms/plex-k8s
-      use-parrot: true
-    secrets: inherit
-
-  integration:
-    needs: quality
-    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v2
-    with:
-      charm-path: charms/plex-k8s
-      use-parrot: false
-      substrate: k8s
-      substrate-channel: "1.32-classic/stable"
+      # Parrot pushes its fixes to the PR, so a merge has nothing for it to push to.
+      use-parrot: ${{ github.event_name == 'pull_request' }}
     secrets: inherit

@@ -11,7 +11,7 @@ description: |
   - Trash Guides quality profiles via embedded Recyclarr
   - Shared media storage for hardlinks
   - Optional VPN integration for privacy
-  - Istio ingress integration
+  - Ingress through Traefik
   - Juju-native credential management
 
   Requires --trust for RBAC permissions.
@@ -37,10 +37,6 @@ parts:
     build-snaps: [astral-uv]
 
 charm-libs:
-  - lib: istio_beacon_k8s.service_mesh
-    version: "0"
-  - lib: istio_ingress_k8s.istio_ingress_route
-    version: "0"
   - lib: prometheus_k8s.prometheus_scrape
     version: "0"
   - lib: loki_k8s.loki_push_api
@@ -70,15 +66,15 @@ resources:
   radarr-image:
     type: oci-image
     description: OCI image for Radarr (LinuxServer)
-    upstream-source: lscr.io/linuxserver/radarr:6.4.4.10685-ls318
+    upstream-source: lscr.io/linuxserver/radarr:6.4.4.10685-ls327
   recyclarr-image:
     type: oci-image
     description: OCI image for Recyclarr
-    upstream-source: ghcr.io/recyclarr/recyclarr:8.7.2
+    upstream-source: ghcr.io/recyclarr/recyclarr:8.8.1
   scraparr-image:
     type: oci-image
     description: OCI image for scraparr (Prometheus exporter for *arr apps)
-    upstream-source: ghcr.io/thecfu/scraparr:3.2.0
+    upstream-source: ghcr.io/thecfu/scraparr:3.2.1
 
 storage:
   config:
@@ -89,10 +85,6 @@ storage:
 provides:
   media-manager:
     interface: media-manager
-  provide-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Access cross-model applications via service mesh
   crowsnest:
     interface: crowsnest
     optional: true
@@ -115,10 +107,6 @@ provides:
     description: Ships charm-bundled Grafana dashboards to a related Grafana
 
 requires:
-  require-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Allow cross-model access via service mesh
   media-indexer:
     interface: media-indexer
     limit: 1
@@ -133,16 +121,6 @@ requires:
     interface: vpn-gateway
     limit: 1
     optional: true
-  service-mesh:
-    interface: service_mesh
-    limit: 1
-    optional: true
-    description: Subscribe this charm into a service mesh for policy-driven traffic management
-  istio-ingress-route:
-    interface: istio_ingress_route
-    limit: 1
-    optional: true
-    description: Ingress routing via Istio gateway
   ingress:
     interface: ingress
     limit: 1
@@ -197,20 +175,6 @@ config:
       description: |
         Application log level.
         One of: trace, debug, info, warn, error
-    ingress-port:
-      type: int
-      default: 80
-      description: |
-        Listener port requested on the Istio ingress gateway.
-        Applies only to the istio-ingress-route relation.
-    ingress-path:
-      type: string
-      default: ""
-      description: |
-        URL path prefix served under the Istio ingress gateway. Defaults to the
-        application name when unset. Applies only to the istio-ingress-route
-        relation; over the ingress relation the ingress charm owns the path
-        prefix and this value is ignored.
     timezone:
       type: string
       default: "Etc/UTC"

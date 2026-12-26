@@ -17,6 +17,8 @@ env/
 
 # Testing
 .pytest_cache/
+# pytest-jubilant drops the debug-log of each model here
+.logs/
 .coverage
 .coverage.*
 htmlcov/

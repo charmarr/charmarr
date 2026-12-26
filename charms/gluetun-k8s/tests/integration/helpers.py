@@ -1,168 +1,171 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-"""Helper functions specific to gluetun-k8s integration tests."""
+"""Commands into the cluster for gluetun's tests, and how to build what they deploy."""
 
-import logging
-import re
+import functools
+import json
+import os
+import subprocess
+import sys
+from ipaddress import ip_network
 from pathlib import Path
-from typing import Any
 
 import jubilant
-from pydantic import BaseModel
-from pytest_jubilant import pack
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fixed
+import yaml
 
-from charmarr_lib.testing import get_oci_resources
-
-logger = logging.getLogger(__name__)
-
-CHARM_DIR = Path(__file__).parent.parent.parent
-EXTERNAL_IP_ATTEMPTS = 3
-EXTERNAL_IP_WAIT = 5
-
-
-class MultimeterActionError(RuntimeError):
-    """A multimeter action did not complete."""
+CHARM_DIR = Path(__file__).resolve().parents[2]
+ROOT = CHARM_DIR.parents[1]
+SERVER = Path(__file__).with_name("wg-server.yaml")
+GLUETUN = "gluetun"
+PROBE = "probe"
+PROBE_IMAGE = "ghcr.io/angelnu/pod-gateway:v1.13.0"
+TUNNEL_END = "100.64.0.1"
+INTERNET = "nc -z -w5 1.1.1.1 443"
+CLUSTER_NAME = "kubernetes.default.svc.cluster.local"
 
 
-def run_multimeter_action(
-    juju: jubilant.Juju, action: str, params: dict[str, Any] | None = None
-) -> dict[str, str]:
-    """Run an action on charmarr-multimeter, raising if it does not complete.
+# Ubuntu 26.04's AppArmor confines /usr/bin/nslookup in containers too, and it crashes on exit.
+# A copy elsewhere is not confined.
+NSLOOKUP = "cp -f /usr/bin/nslookup /tmp/nslookup && /tmp/nslookup"
 
-    The shared helper returns an empty dict on any failure, which turns an
-    unreachable agent into a result that reads as "the resource does not exist"
-    and lets connectivity assertions pass without ever running.
-    """
+
+def resolves(name: str) -> str:
+    return f"{NSLOOKUP} {name} | grep -q '^Name:'"
+
+
+def answered(name: str) -> str:
+    """Succeeds on any answer, also on "no such name". Only silence fails."""
+    return f"{NSLOOKUP} -timeout=3 -retry=1 {name}"
+
+
+def settle(juju: jubilant.Juju, restarting: bool = False) -> None:
+    """Both apps active and quiet. On failure, what the agents logged, as CI keeps nothing else."""
     try:
-        result = juju.run("charmarr-multimeter/0", action, params or {})
-    except Exception as e:
-        raise MultimeterActionError(f"multimeter action {action!r} did not complete: {e}") from e
-    return dict(result.results)
+        juju.wait(
+            lambda s: jubilant.all_active(s) and jubilant.all_agents_idle(s),
+            error=None if restarting else jubilant.any_error,
+            timeout=900,
+            delay=3,
+            successes=3,
+        )
+    except jubilant.WaitError:
+        print(juju.cli("debug-log", "--replay", "--no-tail", "--level", "WARNING"), flush=True)
+        raise
 
 
-class VXLANInfo(BaseModel):
-    """VXLAN interface info returned from check-vxlan-interface action."""
-
-    exists: bool
-    ip: str
+def status(s: jubilant.Status, app: str) -> str:
+    return s.apps[app].app_status.message
 
 
-class NetworkPolicyInfo(BaseModel):
-    """NetworkPolicy info returned from check-network-policy action."""
-
-    exists: bool
-    egress_cidrs: list[str]
-
-
-def pack_gluetun_charm() -> Path:
-    """Pack the gluetun charm and return path to .charm file."""
-    logger.info("Packing charm from %s", CHARM_DIR)
-    return pack(CHARM_DIR)
+def ensure_model(juju: jubilant.Juju) -> None:
+    """pytest-jubilant hides add-model's errors, so the model may be missing. Make it, or fail."""
+    try:
+        juju.cli("show-model", juju.model or "", include_model=False)
+    except jubilant.CLIError:
+        print(f"Model {juju.model} is missing, making it again", flush=True)
+        juju.add_model(juju.model or "")
 
 
-def deploy_gluetun_charm(
-    juju: jubilant.Juju,
-    charm_path: Path,
-    config: dict[str, str],
-    secret_uri: str,
-) -> None:
-    """Deploy gluetun charm with VPN configuration."""
-    full_config = {**config, "wireguard-private-key-secret": secret_uri}
-    logger.info(
-        "Deploying gluetun with config: %s",
-        {k: v for k, v in full_config.items() if "key" not in k.lower()},
+def start_server(juju: jubilant.Juju) -> None:
+    """The WireGuard server, or what stopped it, as CI keeps nothing else."""
+    applied = kubectl(juju, "apply", "-f", str(SERVER))
+    assert applied.returncode == 0, applied.stderr
+    ready = kubectl(juju, "wait", "--for=condition=ready", "pod/wg-server", "--timeout=300s")
+    if ready.returncode == 0:
+        return
+    found = [
+        kubectl(juju, "describe", "pod", "wg-server").stdout,
+        kubectl(juju, "logs", "wg-server", "--tail=30").stdout,
+        kubectl(juju, "logs", "wg-server", "--previous", "--tail=30").stdout,
+        subprocess.run(["modinfo", "wireguard"], capture_output=True, text=True).stderr,
+        subprocess.run(["uname", "-r"], capture_output=True, text=True).stdout,
+    ]
+    raise AssertionError("The WireGuard server did not start\n" + "\n".join(found))
+
+
+def kubectl(juju: jubilant.Juju, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["kubectl", "-n", juju.model or "", *args], capture_output=True, text=True, timeout=330
     )
-    juju.deploy(
-        str(charm_path),
-        app="gluetun",
-        trust=True,
-        config={k: str(v) for k, v in full_config.items()},
-        resources=get_oci_resources(CHARM_DIR),
-    )
 
 
-@retry(
-    retry=retry_if_exception_type(MultimeterActionError),
-    stop=stop_after_attempt(EXTERNAL_IP_ATTEMPTS),
-    wait=wait_fixed(EXTERNAL_IP_WAIT),
-    reraise=True,
-)
-def get_external_ip(juju: jubilant.Juju) -> str | None:
-    """Get external IP from multimeter container.
+def kube(juju: jubilant.Juju, *args: str) -> dict:
+    return json.loads(kubectl(juju, *args, "-o", "json").stdout)
 
-    The action asks a third-party echo service over the tunnel, so a reset
-    connection says nothing about the VPN. Retry before believing it.
+
+def in_server(juju: jubilant.Juju, command: str) -> str:
+    done = kubectl(juju, "exec", "wg-server", "--", "sh", "-c", command)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def in_probe(juju: jubilant.Juju, command: str, container: str = PROBE) -> bool:
+    """Whether a command succeeds in the probe. kubectl reaches containers Juju does not know."""
+    done = kubectl(juju, "exec", f"{PROBE}-0", "-c", container, "--", "sh", "-c", command)
+    return done.returncode == 0
+
+
+def client_settings(juju: jubilant.Juju) -> dict[str, str]:
+    configmap = kube(juju, "get", "configmap", f"{PROBE}-gateway-client-config")
+    lines = configmap["data"]["settings.sh"].splitlines()
+    return {k: v.strip('"') for k, v in (line.split("=", 1) for line in lines if "=" in line)}
+
+
+def cluster_cidrs() -> str:
+    """The pod and service networks this cluster uses. Not the API server: the charm adds it.
+
+    Clusters differ: ck8s gives pods 10.1.0.0/16, the CI runners 10.100.0.0/16.
     """
-    results = run_multimeter_action(juju, "get-external-ip")
-    return results.get("ip") or None
+    nodes = kube_all("get", "nodes")["items"]
+    node_ips = {a["address"] for n in nodes for a in n["status"].get("addresses", [])}
+    pods = kube_all("get", "pods", "-A")["items"]
+    pod_ips = {p["status"]["podIP"] for p in pods if p["status"].get("podIP")} - node_ips
+    service = kube_all("-n", "default", "get", "service", "kubernetes")["spec"]["clusterIP"]
+    networks = {str(ip_network(f"{ip}/16", strict=False)) for ip in pod_ips}
+    networks.add(str(ip_network(f"{service}/24", strict=False)))
+    return ",".join(sorted(networks))
 
 
-def get_vxlan_info(juju: jubilant.Juju) -> VXLANInfo:
-    """Get VXLAN interface info from multimeter container."""
-    results = run_multimeter_action(juju, "check-vxlan-interface")
-    return VXLANInfo(
-        exists=results.get("exists") == "true",
-        ip=results.get("ip", ""),
+def api_server() -> str:
+    """The API server's own address and port, where Cilium really sends the API service."""
+    slice_ = kube_all(
+        "-n", "default", "get", "endpointslice", "-l", "kubernetes.io/service-name=kubernetes"
+    )["items"][0]
+    return f"{slice_['endpoints'][0]['addresses'][0]} {slice_['ports'][0]['port']}"
+
+
+def kube_all(*args: str) -> dict:
+    out = subprocess.run(
+        ["kubectl", *args, "-o", "json"], check=True, capture_output=True, text=True, timeout=60
     )
+    return json.loads(out.stdout)
 
 
-def get_container_env_var(
-    juju: jubilant.Juju, namespace: str, name: str, container: str, var: str
-) -> str:
-    """Get a single environment variable from a container."""
-    results = run_multimeter_action(
-        juju,
-        "get-container-env",
-        {"namespace": namespace, "name": name, "container": container, "var": var},
+def packed(charm: Path) -> Path:
+    """The charm CI built, or packed here with the shared code it imports."""
+    if built := os.environ.get("CHARM_PATH"):
+        return Path(built)
+    return build(charm)
+
+
+def probe() -> Path:
+    if built := os.environ.get("TEST_CHARMS_DIR"):
+        return next(Path(built).glob("arrna-vpn-probe_*.charm"))
+    return build(ROOT / "tests/charms/vpn-probe")
+
+
+@functools.cache
+def build(charm: Path) -> Path:
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "tools/build.py"), str(charm)],
+        check=True,
+        capture_output=True,
+        text=True,
     )
-    return results.get("value", "")
+    return Path(done.stdout.split()[-1])
 
 
-def get_network_policy_info(juju: jubilant.Juju, namespace: str, name: str) -> NetworkPolicyInfo:
-    """Get NetworkPolicy info via multimeter action."""
-    results = run_multimeter_action(
-        juju, "check-network-policy", {"namespace": namespace, "name": name}
-    )
-    cidrs_str = results.get("egress-cidrs", "")
-    return NetworkPolicyInfo(
-        exists=results.get("exists") == "true",
-        egress_cidrs=cidrs_str.split(",") if cidrs_str else [],
-    )
-
-
-def configmap_exists(juju: jubilant.Juju, namespace: str, name: str) -> bool:
-    """Check if a ConfigMap exists via multimeter action."""
-    results = run_multimeter_action(
-        juju, "check-configmap", {"namespace": namespace, "name": name}
-    )
-    return results.get("exists") == "true"
-
-
-def get_gateway_client_config(juju: jubilant.Juju) -> dict[str, str]:
-    """Get gateway client config from multimeter's ConfigMap."""
-    return run_multimeter_action(juju, "get-gateway-client-config")
-
-
-def check_connectivity(juju: jubilant.Juju, target: str, timeout: int = 5) -> bool:
-    """Check if multimeter can reach a target via multimeter action."""
-    results = run_multimeter_action(
-        juju, "check-connectivity", {"target": target, "timeout": timeout}
-    )
-    return results.get("reachable") == "true"
-
-
-def get_gluetun_status(juju: jubilant.Juju) -> tuple[str, str]:
-    """Get gluetun charm status and message."""
-    status = juju.status()
-    app = status.apps.get("gluetun")
-    if not app:
-        return ("unknown", "App not found")
-    return (app.app_status.current, app.app_status.message)
-
-
-def extract_vpn_ip_from_status(message: str) -> str | None:
-    """Extract VPN IP from status message like 'VPN connected (1.2.3.4)'."""
-    match = re.search(r"\(([0-9.]+)\)", message)
-    return match.group(1) if match else None
+def resources(charm: Path) -> dict[str, str]:
+    meta = yaml.safe_load((charm / "charmcraft.yaml").read_text())
+    return {name: r["upstream-source"] for name, r in meta["resources"].items()}

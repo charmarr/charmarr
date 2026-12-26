@@ -11,7 +11,6 @@ output "model_uuid" {
 output "provides" {
   description = "Map of provided endpoints for integration"
   value = {
-    provide_cmr_mesh  = "provide-cmr-mesh"
     media_server      = "media-server"
     crowsnest         = "crowsnest"
     metrics_endpoint  = "metrics-endpoint"
@@ -22,13 +21,10 @@ output "provides" {
 output "requires" {
   description = "Map of required endpoints for integration"
   value = {
-    require_cmr_mesh    = "require-cmr-mesh"
-    media_storage       = "media-storage"
-    media_manager       = "media-manager"
-    service_mesh        = "service-mesh"
-    istio_ingress_route = "istio-ingress-route"
-    ingress             = "ingress"
-    logging             = "logging"
-    charm_tracing       = "charm-tracing"
+    media_storage = "media-storage"
+    media_manager = "media-manager"
+    ingress       = "ingress"
+    logging       = "logging"
+    charm_tracing = "charm-tracing"
   }
 }

@@ -31,8 +31,8 @@ The initial release of Charmarr. A complete media automation stack on Kubernetes
 
 ### OpenTofu Modules
 
-- **charmarr** — Full stack with single Radarr/Sonarr instances
-- **charmarr-plus** — Full stack with HD/UHD/Anime variants for Radarr and Sonarr
+- **charmarr**: Full stack with single Radarr/Sonarr instances
+- **charmarr-plus**: Full stack with HD/UHD/Anime variants for Radarr and Sonarr
 
 ### Storage Backends
 
@@ -46,10 +46,10 @@ Any WireGuard-compatible provider supported by Gluetun. ProtonVPN recommended.
 
 ## Known Limitations
 
-- **Single replica only** — Apps cannot scale horizontally (upstream SQLite limitation)
-- **Bring your own backup** — No integrated backup solution; see [Backup](../backup/index.md)
-- **WireGuard only** — OpenVPN not supported
-- **Cilium requires tweaks** — Socket-level LB in host namespace mode required for Istio ambient
+- **Single replica only**: Apps cannot scale horizontally (upstream SQLite limitation)
+- **Bring your own backup**: No integrated backup solution; see [Backup](../backup/index.md)
+- **WireGuard only**: OpenVPN not supported
+- **Cilium requires tweaks**: Socket-level LB in host namespace mode required for Istio ambient
 
 ## Acknowledgments
 

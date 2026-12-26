@@ -1,3 +1,8 @@
+[project]
+name = "charmarr"
+version = "0"
+requires-python = ">=3.12"
+
 [tool.uv]
 package = false
 
@@ -11,6 +16,17 @@ dev = [
     "pytest-cov>=4.0",
     "coverage>=7.0",
     "ops[testing]>=2.17",
+    "pydantic>=2.0",
+    "hypothesis>=6.0",
+    "httpx>=0.27",
+    "pyyaml>=6.0",
+    "jubilant>=1.6",
+]
+integration = [
+    "pytest>=8.0",
+    "pytest-jubilant<2",
+    "jubilant>=1.6",
+    "pyyaml>=6.0",
 ]
 
 [tool.ruff]
@@ -40,7 +56,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["charmarr"]
+known-first-party = ["charmarr", "arrna", "genes", "example_genes", "radarr_like", "_toy", "charm", "toy_harness"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -71,6 +87,18 @@ reportIncompatibleVariableOverride = true
 reportUntypedFunctionDecorator = false
 reportUntypedClassDecorator = false
 
+[tool.coverage.run]
+# These run as processes of their own. tests/unit/runtime/test_warm.py covers them.
+# Crowsnest's server runs as a process too, and its two charm libraries need a Juju charm:
+# the charm's own unit tests cover them.
+omit = [
+    "arrna/juju/runtime/client.py",
+    "arrna/juju/runtime/warm.py",
+    "genes/crowsnest/_graph_server.py",
+    "genes/crowsnest/_datasource.py",
+    "genes/crowsnest/_slos.py",
+]
+
 [tool.coverage.report]
 exclude_lines = [
     "pragma: no cover",
@@ -80,6 +108,7 @@ exclude_lines = [
     "if __name__ == .__main__.:",
     "if TYPE_CHECKING:",
     "@abstractmethod",
+    "\\(Port, Protocol\\):",
 ]
 
 [tool.pytest.ini_options]

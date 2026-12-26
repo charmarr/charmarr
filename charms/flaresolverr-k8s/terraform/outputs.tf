@@ -12,7 +12,6 @@ output "provides" {
   description = "Map of provided endpoints for integration"
   value = {
     flaresolverr      = "flaresolverr"
-    provide_cmr_mesh  = "provide-cmr-mesh"
     crowsnest         = "crowsnest"
     metrics_endpoint  = "metrics-endpoint"
     grafana_dashboard = "grafana-dashboard"
@@ -22,9 +21,7 @@ output "provides" {
 output "requires" {
   description = "Map of required endpoints for integration"
   value = {
-    require_cmr_mesh = "require-cmr-mesh"
-    service_mesh     = "service-mesh"
-    logging          = "logging"
-    charm_tracing    = "charm-tracing"
+    logging       = "logging"
+    charm_tracing = "charm-tracing"
   }
 }

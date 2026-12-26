@@ -4,14 +4,12 @@ dynamic = ["version"]
 requires-python = ">=3.12"
 
 dependencies = [
-    "ops>=2.17",
-    "charmarr-lib-core>=1.0.0",
+    "ops[tracing]>=2.17",
     "pydantic>=2.0",
-    "lightkube>=0.15",
-    "lightkube-extensions",
-    "charmed-service-mesh-helpers",
     "httpx>=0.27",
-    # Transitive dep for the prometheus_scrape charm lib.
+    # Transitive deps for the COS charm libs (prometheus_scrape, loki_push_api,
+    # tempo_coordinator_k8s.tracing). Each lib pulls these via its requirements;
+    # declared here for static analysis + locked uv resolve.
     "cosl",
 ]
 
@@ -25,11 +23,9 @@ dev = [
     "ops[testing]>=2.17",
 ]
 integration = [
-    "charmarr-lib-testing",
     "pytest-jubilant<2",
-    "pytest-bdd>=7.0",
     "jubilant>=1.6",
-    "lightkube>=0.15",
+    "pyyaml>=6",
 ]
 
 [tool.uv]
@@ -85,7 +81,7 @@ pythonpath = ["src", "lib"]
 
 [tool.coverage.run]
 source = ["src"]
-omit = ["tests/**", "src/_seerr/_api.py"]
+omit = ["tests/**"]
 
 [tool.coverage.report]
 show_missing = true

@@ -7,7 +7,6 @@ description: |
   Consumer pods route traffic through this gateway via the vpn-gateway relation.
 
   Requires --trust for StatefulSet patching.
-  Deploy outside Istio Ambient mesh namespaces.
 
 links:
   documentation: https://github.com/charmarr/charmarr
@@ -23,8 +22,6 @@ platforms:
   amd64:
 
 charm-libs:
-  - lib: istio_beacon_k8s.service_mesh
-    version: "0"
   - lib: prometheus_k8s.prometheus_scrape
     version: "0"
   - lib: loki_k8s.loki_push_api
@@ -87,11 +84,6 @@ provides:
     description: Ships charm-bundled Grafana dashboards to a related Grafana
 
 requires:
-  service-mesh:
-    interface: service_mesh
-    limit: 1
-    optional: true
-    description: Subscribe this charm into a service mesh for policy-driven traffic management
   logging:
     interface: loki_push_api
     limit: 1
@@ -111,6 +103,8 @@ config:
       description: |
         Comma-separated pod/service CIDRs excluded from VPN routing.
         Example: "10.1.0.0/16,10.152.183.0/24" (MicroK8s)
+        Only private networks are accepted: 10.0.0.0/8, 172.16.0.0/12,
+        192.168.0.0/16, 100.64.0.0/10 and fc00::/7.
 
     vpn-provider:
       type: string

@@ -46,7 +46,7 @@ groups:
   - name: prowlarr.reliability.extended
     rules:
       - alert: ProwlarrSidecarFlapping
-        expr: changes(up{service="prowlarr"}[1h]) > 6
+        expr: changes(scraparr_services_up{scraparr_services="prowlarr"}[1h]) > 6
         labels:
           severity: warning
           component: prowlarr

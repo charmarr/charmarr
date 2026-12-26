@@ -1,0 +1,23 @@
+name: "SABnzbd K8s: Integration"
+
+on:
+  workflow_call:
+    inputs:
+      charm-artifact:
+        description: The packed charm to test, an artifact of the calling run
+        type: string
+        required: true
+
+jobs:
+  integration:
+    uses: charmarr/.github/.github/workflows/charm-integration.yaml@v3
+    with:
+      charm-path: charms/sabnzbd-k8s
+      use-parrot: false
+      substrate: k8s
+      substrate-channel: "1.32-classic/stable"
+      test-charms: '["charms/radarr-k8s", "charms/gluetun-k8s"]'
+      opt: true
+      charm-artifact: ${{ inputs.charm-artifact }}
+      max-parallel: 2
+    secrets: inherit

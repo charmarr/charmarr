@@ -6,8 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/charmarr/charmarr/actions/workflows/ci.yaml"><img src="https://github.com/charmarr/charmarr/actions/workflows/ci.yaml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/charmarr/charmarr/actions/workflows/publish.yaml"><img src="https://github.com/charmarr/charmarr/actions/workflows/publish.yaml/badge.svg?branch=main" alt="Publish"></a>
-  <a href="https://github.com/charmarr/charmarr/actions/workflows/nightly-charmarr.yaml"><img src="https://github.com/charmarr/charmarr/actions/workflows/nightly-charmarr.yaml/badge.svg" alt="Nightly"></a>
+  <a href="https://github.com/charmarr/charmarr/actions/workflows/weekly.yaml"><img src="https://github.com/charmarr/charmarr/actions/workflows/weekly.yaml/badge.svg" alt="Weekly"></a>
   <a href="https://github.com/astral-sh/uv"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json" alt="uv"></a>
   <a href="https://github.com/charmarr/charmarr/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License"></a>
 </p>
@@ -32,7 +31,7 @@
 | **seerr-k8s** | Media request management for Plex/Jellyfin/Emby with Radarr/Sonarr integration | [![CharmHub](https://charmhub.io/seerr-k8s/badge.svg)](https://charmhub.io/seerr-k8s) |
 | **overseerr-k8s** _(deprecated)_ | Predecessor to seerr-k8s - Plex-only. See [migration runbook](https://charmarr.tv/migration/overseerr-to-seerr/) | [![CharmHub](https://charmhub.io/overseerr-k8s/badge.svg)](https://charmhub.io/overseerr-k8s) |
 | | **Observability** | |
-| **charmarr-crowsnest-k8s** | Stack-level observability — fleet dashboard, cross-cutting alert rules, SLO catalog | [![CharmHub](https://charmhub.io/charmarr-crowsnest-k8s/badge.svg)](https://charmhub.io/charmarr-crowsnest-k8s) |
+| **charmarr-crowsnest-k8s** | Stack-level observability: fleet dashboard, relation graph, SLO catalog | [![CharmHub](https://charmhub.io/charmarr-crowsnest-k8s/badge.svg)](https://charmhub.io/charmarr-crowsnest-k8s) |
 
 ## Documentation
 

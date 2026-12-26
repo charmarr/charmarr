@@ -1,184 +1,76 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-"""Unit tests for SonarrCharm actions."""
+from dataclasses import replace
 
-from unittest.mock import patch
-
-import ops
 import pytest
-from ops.testing import ActionFailed, Container, Mount, State
-
-from .conftest import SCRAPARR_CONTAINER, SONARR_CONTAINER
-
-CONFIG_XML = """<?xml version="1.0" encoding="utf-8"?>
-<Config>
-  <ApiKey>testkey123456789012345678901234</ApiKey>
-  <Port>8989</Port>
-</Config>
-"""
+from conftest import Sonarr, api_key, storage
+from ops import testing
+from test_charm import write_template
 
 
-def test_rotate_api_key_action(ctx, mock_k8s, tmp_path):
-    """Test rotate-api-key action generates new key and updates config."""
-    config_file = tmp_path / "config.xml"
-    config_file.write_text(CONFIG_XML)
+def test_rotate_api_key(sonarr: Sonarr) -> None:
+    state = sonarr.reconcile(sonarr.state(storage()))
+    old = api_key(state)
 
-    container = Container(
-        name="sonarr",
-        can_connect=True,
-        mounts={"config": Mount(location="/config/config.xml", source=config_file)},
-    )
+    state = sonarr.run(sonarr.ctx.on.action("rotate-api-key"), state)
 
-    secret = ops.testing.Secret(
-        tracked_content={"api-key": "testkey123456789012345678901234"},
-        label="api-key",
-    )
-
-    with (
-        patch("charm.SonarrCharm._is_workload_ready", return_value=True),
-        patch("charm.SonarrCharm._is_service_running", return_value=False),
-        patch("charm.ensure_pebble_user"),
-        patch("charm.reconcile_gateway_client"),
-        patch("charm.generate_api_key", return_value="newkey__123456789012345678901234"),
-    ):
-        ctx.run(
-            ctx.on.action("rotate-api-key"),
-            State(leader=True, containers=[container, SCRAPARR_CONTAINER], secrets=[secret]),
-        )
-
-    updated_content = config_file.read_text()
-    assert "newkey__123456789012345678901234" in updated_content
+    assert api_key(state) != old
+    assert sonarr.setting("ApiKey") == api_key(state)
+    assert sonarr.ctx.action_results == {"result": "Done"}
 
 
-def test_rotate_api_key_action_not_leader(ctx, mock_k8s):
-    """Test rotate-api-key action fails for non-leader."""
-    with (
-        patch("charm.reconcile_gateway_client"),
-        pytest.raises(ActionFailed) as exc_info,
-    ):
-        ctx.run(
-            ctx.on.action("rotate-api-key"),
-            State(leader=False, containers=[SONARR_CONTAINER, SCRAPARR_CONTAINER]),
-        )
-
-    assert "leader unit" in str(exc_info.value)
+def test_rotate_api_key_needs_the_leader(sonarr: Sonarr) -> None:
+    with pytest.raises(testing.ActionFailed, match="only run on the leader"):
+        sonarr.run(sonarr.ctx.on.action("rotate-api-key"), sonarr.state(storage(), leader=False))
 
 
-def test_sync_trash_profiles_action(ctx, mock_k8s, tmp_path):
-    """Test sync-trash-profiles action calls _sync_trash_profiles."""
-    config_file = tmp_path / "config.xml"
-    config_file.write_text(CONFIG_XML)
+def test_rotate_api_key_without_pebble_writes_the_key_later(sonarr: Sonarr) -> None:
+    state = sonarr.reconcile(sonarr.state(storage()))
+    old = api_key(state)
+    offline = replace(state, containers=sonarr.containers(can_connect=False))
 
-    container = Container(
-        name="sonarr",
-        can_connect=True,
-        mounts={"config": Mount(location="/config/config.xml", source=config_file)},
-    )
+    state = sonarr.run(sonarr.ctx.on.action("rotate-api-key"), offline)
+    assert api_key(state) != old
+    assert sonarr.setting("ApiKey") == old
+    assert sonarr.ctx.action_results == {
+        "result": "Done, still open: Waiting for container sonarr; Waiting for workload"
+    }
 
-    with (
-        patch("charm.SonarrCharm._is_workload_ready", return_value=True),
-        patch("charm.ensure_pebble_user"),
-        patch("charm.reconcile_gateway_client"),
-        patch("charm.SonarrCharm._sync_trash_profiles") as mock_sync,
-        patch(
-            "charm.SonarrCharm._get_api_key_secret",
-            return_value=("testkey123456789012345678901234", "secret:123"),
-        ),
-    ):
-        ctx.run(
-            ctx.on.action("sync-trash-profiles"),
-            State(
-                leader=True,
-                containers=[container, SCRAPARR_CONTAINER],
-                config={"trash-profiles": "web-1080p"},
-            ),
-        )
-        mock_sync.assert_called_once_with("testkey123456789012345678901234")
+    sonarr.reconcile(replace(state, containers=sonarr.containers()))
+    assert sonarr.setting("ApiKey") == api_key(state)
 
 
-def test_sync_trash_profiles_action_not_leader(ctx, mock_k8s):
-    """Test sync-trash-profiles action fails for non-leader."""
-    with (
-        patch("charm.reconcile_gateway_client"),
-        pytest.raises(ActionFailed) as exc_info,
-    ):
-        ctx.run(
-            ctx.on.action("sync-trash-profiles"),
-            State(leader=False, containers=[SONARR_CONTAINER, SCRAPARR_CONTAINER]),
-        )
+def test_sync_trash_profiles(sonarr: Sonarr) -> None:
+    write_template(sonarr, "anime-remux-1080p")
+    state = sonarr.reconcile(sonarr.state(storage(), config={"variant": "anime"}))
+    synced = sonarr.commands("recyclarr").count(["/app/recyclarr/recyclarr", "sync"])
 
-    assert "leader unit" in str(exc_info.value)
+    sonarr.run(sonarr.ctx.on.action("sync-trash-profiles"), state)
+
+    assert sonarr.commands("recyclarr").count(["/app/recyclarr/recyclarr", "sync"]) == synced + 1
+    assert sonarr.ctx.action_results == {"result": "Done"}
 
 
-def test_sync_trash_profiles_no_api_key(ctx, mock_k8s, tmp_path):
-    """Test sync-trash-profiles action fails when no API key secret exists."""
-    config_file = tmp_path / "config.xml"
-    config_file.write_text(CONFIG_XML)
+def test_sync_trash_profiles_without_profiles_fails(sonarr: Sonarr) -> None:
+    state = sonarr.reconcile(sonarr.state(storage()))
 
-    container = Container(
-        name="sonarr",
-        can_connect=True,
-        mounts={"config": Mount(location="/config/config.xml", source=config_file)},
-    )
-
-    with (
-        patch("charm.ensure_pebble_user"),
-        patch("charm.reconcile_gateway_client"),
-        patch("charm.SonarrCharm._get_api_key_secret", return_value=None),
-        pytest.raises(ActionFailed) as exc_info,
-    ):
-        ctx.run(
-            ctx.on.action("sync-trash-profiles"),
-            State(leader=True, containers=[container, SCRAPARR_CONTAINER]),
-        )
-
-    assert "No API key" in str(exc_info.value)
+    with pytest.raises(testing.ActionFailed, match="Nothing to run"):
+        sonarr.run(sonarr.ctx.on.action("sync-trash-profiles"), state)
 
 
-def test_sync_trash_profiles_no_config(ctx, mock_k8s, tmp_path):
-    """Test sync-trash-profiles action fails when no profiles configured."""
-    config_file = tmp_path / "config.xml"
-    config_file.write_text(CONFIG_XML)
+def test_sync_trash_profiles_before_sonarr_runs_says_when(sonarr: Sonarr) -> None:
+    state = sonarr.state(storage(), config={"variant": "anime"})
 
-    container = Container(
-        name="sonarr",
-        can_connect=True,
-        mounts={"config": Mount(location="/config/config.xml", source=config_file)},
-    )
+    sonarr.run(sonarr.ctx.on.action("sync-trash-profiles"), state)
 
-    with (
-        patch("charm.ensure_pebble_user"),
-        patch("charm.reconcile_gateway_client"),
-        patch(
-            "charm.SonarrCharm._get_api_key_secret",
-            return_value=("testkey123456789012345678901234", "secret:123"),
-        ),
-        pytest.raises(ActionFailed) as exc_info,
-    ):
-        ctx.run(
-            ctx.on.action("sync-trash-profiles"),
-            State(
-                leader=True,
-                containers=[container, SCRAPARR_CONTAINER],
-                config={"trash-profiles": ""},
-            ),
-        )
-
-    assert "No trash-profiles" in str(exc_info.value)
+    assert sonarr.ctx.action_results == {
+        "result": "Will run as soon as possible: Waiting for workload; Waiting for the pod to restart"
+    }
 
 
-def test_rotate_api_key_pebble_not_connected(ctx, mock_k8s):
-    """Test rotate-api-key action fails when pebble not connected."""
-    container = Container(name="sonarr", can_connect=False)
+def test_sync_trash_profiles_needs_the_leader(sonarr: Sonarr) -> None:
+    state = replace(sonarr.state(storage()), leader=False)
 
-    with (
-        patch("charm.reconcile_gateway_client"),
-        pytest.raises(ActionFailed) as exc_info,
-    ):
-        ctx.run(
-            ctx.on.action("rotate-api-key"),
-            State(leader=True, containers=[container, SCRAPARR_CONTAINER]),
-        )
-
-    assert "Pebble" in str(exc_info.value)
+    with pytest.raises(testing.ActionFailed, match="only run on the leader"):
+        sonarr.run(sonarr.ctx.on.action("sync-trash-profiles"), state)

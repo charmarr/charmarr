@@ -246,11 +246,9 @@ variable "gluetun" {
 variable "qbittorrent" {
   description = "Override configuration for qbittorrent charm"
   type = object({
-    constraints  = optional(string, "arch=amd64")
-    revision     = optional(number, null)
-    config       = optional(map(string), {})
-    ingress_port = optional(number, 80)
-    ingress_path = optional(string, "")
+    constraints = optional(string, "arch=amd64")
+    revision    = optional(number, null)
+    config      = optional(map(string), {})
   })
   default = {}
 }
@@ -258,11 +256,9 @@ variable "qbittorrent" {
 variable "sabnzbd" {
   description = "Override configuration for sabnzbd charm"
   type = object({
-    constraints  = optional(string, "arch=amd64")
-    revision     = optional(number, null)
-    config       = optional(map(string), {})
-    ingress_port = optional(number, 80)
-    ingress_path = optional(string, "")
+    constraints = optional(string, "arch=amd64")
+    revision    = optional(number, null)
+    config      = optional(map(string), {})
   })
   default = {}
 }
@@ -270,11 +266,9 @@ variable "sabnzbd" {
 variable "prowlarr" {
   description = "Override configuration for prowlarr charm"
   type = object({
-    constraints  = optional(string, "arch=amd64")
-    revision     = optional(number, null)
-    config       = optional(map(string), {})
-    ingress_port = optional(number, 80)
-    ingress_path = optional(string, "")
+    constraints = optional(string, "arch=amd64")
+    revision    = optional(number, null)
+    config      = optional(map(string), {})
   })
   default = {}
 }
@@ -299,8 +293,6 @@ variable "radarr_hd" {
     constraints    = optional(string, "arch=amd64")
     revision       = optional(number, null)
     config         = optional(map(string), {})
-    ingress_port   = optional(number, 80)
-    ingress_path   = optional(string, "")
     trash_profiles = optional(string, "hd-bluray-web")
   })
   default = {}
@@ -312,8 +304,6 @@ variable "radarr_uhd" {
     constraints    = optional(string, "arch=amd64")
     revision       = optional(number, null)
     config         = optional(map(string), {})
-    ingress_port   = optional(number, 80)
-    ingress_path   = optional(string, "")
     trash_profiles = optional(string, "")
   })
   default = {}
@@ -325,8 +315,6 @@ variable "radarr_anime" {
     constraints    = optional(string, "arch=amd64")
     revision       = optional(number, null)
     config         = optional(map(string), {})
-    ingress_port   = optional(number, 80)
-    ingress_path   = optional(string, "")
     trash_profiles = optional(string, "")
   })
   default = {}
@@ -342,8 +330,6 @@ variable "sonarr_hd" {
     constraints    = optional(string, "arch=amd64")
     revision       = optional(number, null)
     config         = optional(map(string), {})
-    ingress_port   = optional(number, 80)
-    ingress_path   = optional(string, "")
     trash_profiles = optional(string, "web-1080p")
   })
   default = {}
@@ -355,8 +341,6 @@ variable "sonarr_uhd" {
     constraints    = optional(string, "arch=amd64")
     revision       = optional(number, null)
     config         = optional(map(string), {})
-    ingress_port   = optional(number, 80)
-    ingress_path   = optional(string, "")
     trash_profiles = optional(string, "")
   })
   default = {}
@@ -368,8 +352,6 @@ variable "sonarr_anime" {
     constraints    = optional(string, "arch=amd64")
     revision       = optional(number, null)
     config         = optional(map(string), {})
-    ingress_port   = optional(number, 80)
-    ingress_path   = optional(string, "")
     trash_profiles = optional(string, "")
   })
   default = {}

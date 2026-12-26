@@ -2,7 +2,7 @@ groups:
   - name: prowlarr.health
     rules:
       - alert: ProwlarrScrapeAPIFailing
-        expr: up{service="prowlarr"} == 0
+        expr: scraparr_services_up{scraparr_services="prowlarr"} == 0
         for: 5m
         labels:
           severity: warning
@@ -10,14 +10,14 @@ groups:
         annotations:
           summary: scraparr cannot reach Prowlarr API on {{ $labels.juju_unit }}
           description: |
-            scraparr's `up{service="prowlarr"}` is 0, meaning the exporter
+            scraparr's `scraparr_services_up{scraparr_services="prowlarr"}` is 0, meaning the exporter
             inside the pod can no longer hit Prowlarr's API. Typical causes:
             Prowlarr workload crashed, API key drift between Juju secret and
             config.xml, or the workload container is unhealthy. Check
             `juju status` and `kubectl logs -c prowlarr <pod>`.
 
       - alert: ProwlarrExporterDown
-        expr: up{job=~".*prowlarr.*"} == 0
+        expr: up{juju_charm="prowlarr-k8s"} == 0
         for: 5m
         labels:
           severity: critical
@@ -100,3 +100,18 @@ groups:
             No indexers have been configured for over an hour. This means
             related arr apps cannot find any releases. If this is not a
             freshly-deployed instance, indexer config may have been wiped.
+
+  - name: prowlarr.topology
+    rules:
+      - alert: CharmarrProwlarrIsolated
+        expr: charmarr_relation_bound{relation="media-indexer", role="provides"} == 0
+        for: 15m
+        labels:
+          severity: warning
+          component: prowlarr
+        annotations:
+          summary: Prowlarr is deployed but no arr is consuming it
+          description: |
+            Prowlarr provides `media-indexer` but no charmarr arr is
+            related as a requirer. Searches via prowlarr produce nothing.
+            Wire `juju relate radarr prowlarr` (and sonarr).

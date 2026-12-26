@@ -1,157 +1,144 @@
 # Copyright 2025 The Charmarr Project
 # See LICENSE file for licensing details.
 
-"""Fixtures for unit tests."""
+"""One storage charm in a fake cluster.
 
-import sys
+Only the outside is fake: the Kubernetes API, with the controllers that bind
+claims and run Jobs, and the clock. Tests assert what the charm leaves behind.
+"""
+
+import json
+import shutil
+import subprocess
+import time
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from typing import Any
 
+import arrna.juju.ports
+import certifi
+import httpx
 import pytest
-from lightkube import ApiError
-from lightkube.models.batch_v1 import JobStatus
-from lightkube.models.core_v1 import (
-    NFSVolumeSource,
-    PersistentVolumeClaimSpec,
-    PersistentVolumeClaimStatus,
-    PersistentVolumeSpec,
-    PersistentVolumeStatus,
-    VolumeResourceRequirements,
-)
-from lightkube.models.meta_v1 import ObjectMeta, Status
-from lightkube.resources.batch_v1 import Job
-from lightkube.resources.core_v1 import PersistentVolume, PersistentVolumeClaim
-from ops.testing import Context
-
-sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
+from arrna.juju.ports import SystemClock
+from arrna.testing import FakeKube
+from fakes import Clock, KubeApi, Network
+from ops import testing
 
 from charm import CharmarrStorageCharm
 
+CHARM = Path(__file__).resolve().parents[2]
+APP = "charmarr-storage"
+MODEL = "media"
+PVC = "charmarr-shared-media"
+PV = "charmarr-shared-media-pv"
+
+STORAGE_CLASS = {"backend-type": "storage-class", "storage-class": "fast", "size": "100Gi"}
+NATIVE_NFS = {"backend-type": "native-nfs", "nfs-server": "10.0.0.5", "nfs-path": "/media"}
+HOSTPATH = {"backend-type": "hostpath", "hostpath": "/srv/media"}
+
+
+class Storage:
+    """The charm, the outside world, and helpers to describe Juju's side."""
+
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.clock = Clock()
+        monkeypatch.setattr(time, "sleep", self.clock.sleep)
+        monkeypatch.setattr(time, "monotonic", lambda: self.clock.now)
+        monkeypatch.setattr(time, "time", lambda: self.clock.now)
+        monkeypatch.setattr(
+            SystemClock, "now", lambda _: datetime.fromtimestamp(self.clock.now, UTC)
+        )
+        self.kube = KubeApi(FakeKube(), MODEL, self.clock)
+        self.network = Network({"kube.test": self.kube.handle})
+        monkeypatch.setattr(
+            httpx.HTTPTransport, "handle_request", lambda _, request: self.network.handle(request)
+        )
+        self._kube_config(tmp_path, monkeypatch)
+        self.processes = self._record_processes(monkeypatch)
+        # Kept between hooks, like the charm's folder on a real unit.
+        charm = tmp_path / "charm"
+        charm.mkdir()
+        shutil.copy(CHARM / "charmcraft.yaml", charm)
+        self.ctx = testing.Context(CharmarrStorageCharm, app_name=APP, charm_root=charm)
+
+    def _kube_config(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The pod's service account, as Kubernetes mounts it."""
+        account = tmp_path / "serviceaccount"
+        account.mkdir()
+        (account / "token").write_text("token")
+        shutil.copy(certifi.where(), account / "ca.crt")
+        monkeypatch.setattr(arrna.juju.ports, "SERVICE_ACCOUNT", account)
+        monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "kube.test")
+        monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
+
+    def _record_processes(self, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+        """Background processes are recorded, not started."""
+        started: list[list[str]] = []
+
+        class Recorded:
+            # Above Linux's pid_max, so it is never alive.
+            pid = 2**22 + 1
+
+            def __init__(self, args: list[str], **_: Any) -> None:
+                started.append([str(arg) for arg in args])
+
+        monkeypatch.setattr(subprocess, "Popen", Recorded)
+        return started
+
+    # --- Juju's side
+
+    def state(
+        self, config: dict[str, Any], *relations: testing.RelationBase, **changes: Any
+    ) -> testing.State:
+        defaults: dict[str, Any] = {
+            "leader": True,
+            "config": config,
+            "relations": set(relations),
+            "model": testing.Model(name=MODEL),
+        }
+        return testing.State(**{**defaults, **changes})
+
+    def run(self, event: Any, state: testing.State) -> testing.State:
+        return self.ctx.run(event, state)
+
+    def reconcile(self, state: testing.State) -> testing.State:
+        """Run hooks until one changes nothing in Kubernetes, as Juju does when the charm asks."""
+        for _ in range(4):
+            writes = len(self.kube.writes)
+            state = self.run(self.ctx.on.config_changed(), state)
+            if len(self.kube.writes) == writes:
+                return state
+        raise AssertionError("The charm changes Kubernetes on every hook")
+
+    def remove(self, state: testing.State) -> testing.State:
+        return self.run(self.ctx.on.remove(), state)
+
+    # --- what the charm left behind
+
+    def pvc(self) -> dict[str, Any] | None:
+        return self.kube.get("PersistentVolumeClaim", PVC)
+
+    def pv(self) -> dict[str, Any] | None:
+        return self.kube.get("PersistentVolume", PV)
+
+    def served_metrics(self) -> str:
+        """What the charm's metrics server on port 9099 would answer. Its last argument is the file."""
+        server = next(args for args in reversed(self.processes) if "9099" in args)
+        return Path(server[-1]).read_text()
+
+
+def consumer(app: str = "radarr") -> testing.Relation:
+    return testing.Relation("media-storage", remote_app_name=app)
+
+
+def published(state: testing.State, relation: testing.Relation) -> dict[str, Any] | None:
+    data = state.get_relation(relation.id).local_app_data.get("config")
+    return json.loads(data) if data else None
+
 
 @pytest.fixture
-def ctx() -> Context[CharmarrStorageCharm]:
-    """Create a testing context for CharmarrStorageCharm."""
-    return Context(CharmarrStorageCharm)
-
-
-@pytest.fixture
-def mock_k8s():
-    """Create a mock K8sResourceManager that handles PVC, PV, and Job resources."""
-    with patch("charm.K8sResourceManager") as mock_class:
-        mock_instance = MagicMock()
-        mock_class.return_value = mock_instance
-
-        # Store custom configurations that tests can set
-        mock_instance._custom_get_return = None
-        mock_instance._custom_get_side_effect = None
-
-        def smart_get(resource_type, name, namespace=None):
-            # Job resources return a passed job by default (permission check succeeded)
-            if resource_type == Job:
-                return make_passed_job()
-            # If test set a custom side_effect, use it
-            if mock_instance._custom_get_side_effect is not None:
-                return mock_instance._custom_get_side_effect(resource_type, name, namespace)
-            # If test set a custom return value, use it
-            if mock_instance._custom_get_return is not None:
-                return mock_instance._custom_get_return
-            return MagicMock()
-
-        mock_instance.get.side_effect = smart_get
-        yield mock_instance
-
-
-def make_api_error_404() -> ApiError:
-    """Create a 404 ApiError for testing PVC not found."""
-    response = MagicMock()
-    response.status_code = 404
-    response.json.return_value = {"code": 404, "message": "not found"}
-    error = ApiError(response=response)
-    error.status = Status(code=404, message="not found")
-    return error
-
-
-def make_pvc(phase: str, size: str = "100Gi") -> PersistentVolumeClaim:
-    """Create a mock PVC with the given phase."""
-    return PersistentVolumeClaim(
-        metadata=ObjectMeta(name="charmarr-shared-media", namespace="test-model"),
-        spec=PersistentVolumeClaimSpec(
-            storageClassName="local-path",
-            accessModes=["ReadWriteMany"],
-            resources=VolumeResourceRequirements(requests={"storage": size}),
-        ),
-        status=PersistentVolumeClaimStatus(phase=phase),
-    )
-
-
-def make_nfs_pv(phase: str, size: str = "100Gi") -> PersistentVolume:
-    """Create a mock NFS PV with the given phase."""
-    return PersistentVolume(
-        metadata=ObjectMeta(name="charmarr-shared-media-pv"),
-        spec=PersistentVolumeSpec(
-            capacity={"storage": size},
-            accessModes=["ReadWriteMany"],
-            persistentVolumeReclaimPolicy="Retain",
-            nfs=NFSVolumeSource(server="192.168.1.100", path="/mnt/media"),
-        ),
-        status=PersistentVolumeStatus(phase=phase),
-    )
-
-
-def make_nfs_pvc(phase: str, size: str = "100Gi") -> PersistentVolumeClaim:
-    """Create a mock NFS PVC with the given phase."""
-    return PersistentVolumeClaim(
-        metadata=ObjectMeta(name="charmarr-shared-media", namespace="test-model"),
-        spec=PersistentVolumeClaimSpec(
-            storageClassName="",
-            accessModes=["ReadWriteMany"],
-            resources=VolumeResourceRequirements(requests={"storage": size}),
-            volumeName="charmarr-shared-media-pv",
-        ),
-        status=PersistentVolumeClaimStatus(phase=phase),
-    )
-
-
-def make_hostpath_pv(phase: str, size: str = "100Gi") -> PersistentVolume:
-    """Create a mock hostPath PV with the given phase."""
-    from lightkube.models.core_v1 import HostPathVolumeSource
-
-    return PersistentVolume(
-        metadata=ObjectMeta(name="charmarr-shared-media-pv"),
-        spec=PersistentVolumeSpec(
-            capacity={"storage": size},
-            accessModes=["ReadWriteMany"],
-            persistentVolumeReclaimPolicy="Retain",
-            hostPath=HostPathVolumeSource(path="/media", type="Directory"),
-        ),
-        status=PersistentVolumeStatus(phase=phase),
-    )
-
-
-def make_hostpath_pvc(phase: str, size: str = "100Gi") -> PersistentVolumeClaim:
-    """Create a mock hostPath PVC with the given phase."""
-    return PersistentVolumeClaim(
-        metadata=ObjectMeta(name="charmarr-shared-media", namespace="test-model"),
-        spec=PersistentVolumeClaimSpec(
-            storageClassName="",
-            accessModes=["ReadWriteMany"],
-            resources=VolumeResourceRequirements(requests={"storage": size}),
-            volumeName="charmarr-shared-media-pv",
-        ),
-        status=PersistentVolumeClaimStatus(phase=phase),
-    )
-
-
-def make_passed_job() -> Job:
-    """Create a mock Job that has succeeded (permission check passed)."""
-    return Job(
-        metadata=ObjectMeta(
-            name="charmarr-permission-check-charmarr-shared-medi",
-            namespace="test-model",
-            labels={
-                "charmarr.io/puid": "1000",
-                "charmarr.io/pgid": "1000",
-            },
-        ),
-        status=JobStatus(succeeded=1),
-    )
+def storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Storage]:
+    charm = Storage(tmp_path, monkeypatch)
+    yield charm
+    assert charm.network.unknown == []

@@ -3,18 +3,17 @@ type: charm
 title: Charmarr Crowsnest
 summary: Cross-cutting observability for the Charmarr stack
 description: |
-  Workloadless charm that ships fleet-wide alert rules, a Grafana
-  dashboard, and SLO specifications derived from the topology metrics
-  published by the rest of the Charmarr stack (`charmarr_relation_bound`,
-  `charmarr_relation_edge`, `charmarr_storage_*`, `charmarr_unsafe_mode_*`,
-  `charmarr_requests_*`).
+  Workloadless charm that ships a fleet Grafana dashboard, a relation
+  graph datasource, and SLO specifications derived from the topology
+  metrics published by the rest of the Charmarr stack
+  (`charmarr_relation_bound`, `charmarr_relation_edge`,
+  `charmarr_storage_*`, `charmarr_unsafe_mode_*`, `charmarr_requests_*`).
+
+  Alert rules on those metrics ship from the charm that emits them, so
+  crowsnest only adds the generic host alerts of the scrape library.
 
   Deploy this charm alongside any Charmarr stack to get:
 
-  - Topology-completeness alerts: arr without a download client, prowlarr
-    with no consumers, storage broker with no consumers, download client
-    in unsafe-mode while the VPN gateway relation is missing, partial
-    stack outage.
   - A fleet dashboard with the relation graph, fleet health, embedded
     storage state, and per-app status.
   - A homelab-calibrated SLO catalog (95-99.9% objectives) published over
@@ -48,15 +47,11 @@ parts:
     build-snaps: [astral-uv]
 
 charm-libs:
-  - lib: istio_beacon_k8s.service_mesh
-    version: "0"
   - lib: prometheus_k8s.prometheus_scrape
     version: "0"
   - lib: grafana_k8s.grafana_dashboard
     version: "0"
   - lib: grafana_k8s.grafana_source
-    version: "0"
-  - lib: istio_ingress_k8s.istio_ingress_route
     version: "0"
   - lib: loki_k8s.loki_push_api
     version: "1"
@@ -64,17 +59,12 @@ charm-libs:
     version: "0"
 
 provides:
-  provide-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Access cross-model applications via service mesh.
   metrics-endpoint:
     interface: prometheus_scrape
     optional: true
     description: |
       Prometheus scrape target. Crowsnest publishes its own topology
-      metrics here; the operational meat is the alert rules bundled in
-      the relation data via the prometheus_scrape lib.
+      metrics here.
   grafana-dashboard:
     interface: grafana_dashboard
     optional: true
@@ -95,10 +85,6 @@ provides:
       alerts from these specs.
 
 requires:
-  require-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Allow cross-model access via service mesh.
   crowsnest:
     interface: crowsnest
     optional: true
@@ -107,11 +93,6 @@ requires:
       provider's `topology_url` from the relation, polls it, and aggregates
       the result into the fleet relation graph served via the
       `nodegraph-api` Grafana plugin.
-  service-mesh:
-    interface: service_mesh
-    limit: 1
-    optional: true
-    description: Subscribe this charm into a service mesh for policy-driven traffic management.
   logging:
     interface: loki_push_api
     limit: 1
@@ -122,15 +103,6 @@ requires:
     limit: 1
     optional: true
     description: Charm hook execution traces to Tempo via ops[tracing].
-  istio-ingress-route:
-    interface: istio_ingress_route
-    limit: 1
-    optional: true
-    description: |
-      External ingress for the charm's HTTP-facing endpoints. When wired,
-      the published external host is reused by outbound integrations
-      (e.g. `grafana-source`) so consumers reach this charm via the
-      ingress rather than the in-cluster Service FQDN.
   ingress:
     interface: ingress
     limit: 1

@@ -33,10 +33,6 @@ parts:
     build-snaps: [astral-uv]
 
 charm-libs:
-  - lib: istio_beacon_k8s.service_mesh
-    version: "0"
-  - lib: istio_ingress_k8s.istio_ingress_route
-    version: "0"
   - lib: prometheus_k8s.prometheus_scrape
     version: "0"
   - lib: loki_k8s.loki_push_api
@@ -64,11 +60,11 @@ resources:
   qbittorrent-exporter-image:
     type: oci-image
     description: OCI image for martabal/qbittorrent-exporter (Prometheus exporter for qBittorrent)
-    upstream-source: ghcr.io/martabal/qbittorrent-exporter:v2.0.3
+    upstream-source: ghcr.io/martabal/qbittorrent-exporter:v2.0.4
   qbittorrent-image:
     type: oci-image
     description: OCI image for qBittorrent (LinuxServer)
-    upstream-source: lscr.io/linuxserver/qbittorrent:5.2.3_v2.0.14-ls477
+    upstream-source: lscr.io/linuxserver/qbittorrent:5.3.2_v2.1.3-ls496
 
 storage:
   config:
@@ -79,10 +75,6 @@ storage:
 provides:
   download-client:
     interface: download-client
-  provide-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Access cross-model applications via service mesh
   crowsnest:
     interface: crowsnest
     optional: true
@@ -105,10 +97,6 @@ provides:
     description: Ships charm-bundled Grafana dashboards to a related Grafana
 
 requires:
-  require-cmr-mesh:
-    interface: cross_model_mesh
-    optional: true
-    description: Allow cross-model access via service mesh
   media-storage:
     interface: media-storage
     limit: 1
@@ -116,16 +104,6 @@ requires:
     interface: vpn-gateway
     limit: 1
     optional: true
-  service-mesh:
-    interface: service_mesh
-    limit: 1
-    optional: true
-    description: Subscribe this charm into a service mesh for policy-driven traffic management
-  istio-ingress-route:
-    interface: istio_ingress_route
-    limit: 1
-    optional: true
-    description: Ingress routing via Istio gateway
   ingress:
     interface: ingress
     limit: 1
@@ -157,21 +135,6 @@ config:
       description: |
         Application log level for the charm.
         One of: trace, debug, info, warn, error
-    ingress-port:
-      type: int
-      default: 80
-      description: |
-        Listener port requested on the Istio ingress gateway.
-        Applies only to the istio-ingress-route relation.
-    ingress-path:
-      type: string
-      default: ""
-      description: |
-        URL path prefix served under the Istio ingress gateway. Defaults to the
-        application name when unset. Requests to this path are rewritten to /
-        before forwarding, since qBittorrent serves at root. Applies only to the
-        istio-ingress-route relation; over the ingress relation the ingress charm
-        owns the path prefix and this value is ignored.
     timezone:
       type: string
       default: "Etc/UTC"
