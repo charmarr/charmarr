@@ -30,6 +30,12 @@ def media_server(content: str | None) -> str | None:
     return SERVER_TYPES.get(kind) if isinstance(kind, int) else None
 
 
+def jellyfin_server_id(content: str | None) -> str | None:
+    settings = parse(content)
+    found = ((settings or {}).get("jellyfin") or {}).get("serverId")
+    return found if isinstance(found, str) and found else None
+
+
 def with_api_key(settings: dict[str, Any], key: str) -> str:
     settings.setdefault("main", {})["apiKey"] = key
     return json.dumps(settings, indent=2)

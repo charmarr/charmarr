@@ -65,6 +65,8 @@ sequenceDiagram
 
 The bootstrap is idempotent and resumable. If Seerr is unreachable or Jellyfin has no libraries yet, the charm retries on the next event and picks up wherever it stopped.
 
+Seerr stays bound to the Jellyfin it was set up against. If that Jellyfin is redeployed with fresh storage, it comes back as a different server with a new administrator, so the charm goes Blocked and asks you to remove Seerr with its storage and deploy it again. A Jellyfin that is only restarting does not block Seerr.
+
 ### Configuration
 
 See [seerr-k8s on Charmhub](https://charmhub.io/seerr-k8s) for all options.

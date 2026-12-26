@@ -14,6 +14,17 @@ logger = logging.getLogger(__name__)
 SLOW = 30
 
 
+def jellyfin_id(http: Http, api_url: str) -> str | None:
+    """Jellyfin's server Id, which it gives without a login. None when it cannot say."""
+    try:
+        response = http.request("GET", f"{api_url.rstrip('/')}/System/Info/Public")
+        found = response.data() if response.status == 200 else None
+    except (PortError, ValueError):
+        return None
+    server_id = found.get("Id") if isinstance(found, dict) else None
+    return server_id if isinstance(server_id, str) and server_id else None
+
+
 class Seerr:
     """Calls to Seerr's API. Most need the key, and Seerr ignores it where they do not."""
 

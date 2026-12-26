@@ -7,8 +7,10 @@ import pytest
 from pydantic import SecretStr
 from seerr_like import Seerr
 
-from arrna.testing import FakeFiles
+from arrna.ports import HttpResponse
+from arrna.testing import FakeFiles, FakeHttp
 from genes.seerr import config
+from genes.seerr.client import jellyfin_id
 from genes.seerr.effects import SettingsJson
 from genes.seerr.facts import SETTINGS_JSON
 from genes.seerr.handlers import settings_json
@@ -226,6 +228,67 @@ def test_another_media_server_after_setup_blocks_and_changes_nothing(
 
     assert len(report.blocked) == 1 and "cannot switch" in report.blocked[0]
     assert seerr.fakes.http.writes == writes
+
+
+def test_a_replaced_jellyfin_blocks_and_changes_nothing(seerr: Seerr) -> None:
+    jellyfin(seerr, "a")
+    seerr.settle()
+    seerr.api.jellyfin_id = "aa11bb22cc33dd44ee55ff6677889900"
+    seerr.relate("media-manager", "radarr", manager("radarr", "radarr", "/m"), {"api-key": "k"})
+    writes = seerr.fakes.http.writes
+
+    report = seerr.run()
+
+    assert report.blocked == ("Jellyfin was replaced, redeploy Seerr with its storage",)
+    assert seerr.fakes.http.writes == writes
+
+
+@pytest.mark.parametrize("answer", ["0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0", None])
+def test_the_same_or_a_silent_jellyfin_does_not_block(seerr: Seerr, answer: str | None) -> None:
+    jellyfin(seerr, "a")
+    seerr.settle()
+    seerr.api.jellyfin_id = answer
+
+    report = seerr.settle()
+
+    assert report.blocked == ()
+    assert ("GET", "https://jf:8920/System/Info/Public") in seerr.fakes.http.calls
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        HttpResponse(status=503),
+        HttpResponse(status=200, body="<html>"),
+        HttpResponse(status=200, body="[]"),
+    ],
+)
+def test_a_jellyfin_answer_without_an_id_gives_none(answer: HttpResponse) -> None:
+    http = FakeHttp()
+    http.answer = lambda method, url, body: answer
+
+    assert jellyfin_id(http, "http://jf/") is None
+    assert http.calls == [("GET", "http://jf/System/Info/Public")]
+
+
+def test_jellyfin_is_not_asked_for_its_id_before_setup_or_for_plex(seerr: Seerr) -> None:
+    seerr.settle()
+    seerr.api.save({**seerr.api.settings, "jellyfin": {"serverId": "old"}})
+    seerr.relate(
+        "media-server",
+        "jellyfin",
+        {"name": "jellyfin", "api_url": "http://jf", "server": "jellyfin"},
+    )
+    assert seerr.settle().blocked == ()
+
+    seerr.unrelate("media-server", "jellyfin")
+    by_hand(seerr, 1)
+    seerr.relate(
+        "media-server", "plex", {"name": "plex", "api_url": "http://px", "server": "plex"}
+    )
+
+    assert seerr.settle().blocked == ()
+    assert not [c for c in seerr.fakes.http.calls if "localhost" not in c[1]]
 
 
 # --- the media managers

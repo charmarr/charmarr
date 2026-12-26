@@ -24,7 +24,7 @@ from arrna.ports import Files, Http, PortError
 from genes.media_manager.facts import MediaManagerData
 from genes.media_server.facts import MediaServerData
 from genes.seerr import config
-from genes.seerr.client import Seerr
+from genes.seerr.client import Seerr, jellyfin_id
 from genes.seerr.effects import ManagerServers, SettingsJson, SetUpWithJellyfin
 from genes.seerr.facts import (
     CONFIG,
@@ -36,6 +36,7 @@ from genes.seerr.facts import (
     ApiKey,
     ManagerServer,
     MediaManagerRequest,
+    RelatedJellyfin,
     RequestCounts,
     SeerrApi,
     SeerrSettings,
@@ -66,8 +67,24 @@ def observe_setup(http: Http, files: Files) -> Setup | Unknown:
         initialized = Seerr(http).initialized()
     except PortError:
         return Unknown(reason="Waiting for workload")
-    server = config.media_server(files.read(CONTAINER, SETTINGS_JSON))
-    return Setup(initialized=initialized, server=server)
+    content = files.read(CONTAINER, SETTINGS_JSON)
+    return Setup(
+        initialized=initialized,
+        server=config.media_server(content),
+        jellyfin_id=config.jellyfin_server_id(content),
+    )
+
+
+def observe_jellyfin(
+    setup: Setup | Unknown, servers: Peers[MediaServerData], http: Http
+) -> RelatedJellyfin:
+    """Not a reason to wait: a Jellyfin that does not answer may only be restarting."""
+    if isinstance(setup, Unknown) or not setup.initialized or setup.jellyfin_id is None:
+        return RelatedJellyfin()
+    peer = next((p for p in servers.ready if p.data.server == "jellyfin"), None)
+    if peer is None:
+        return RelatedJellyfin()
+    return RelatedJellyfin(server_id=jellyfin_id(http, peer.data.api_url))
 
 
 def observe_requests(api: SeerrApi | Unknown, http: Http) -> RequestCounts:
@@ -87,11 +104,13 @@ def api(key: ApiKey, setup: Setup) -> SeerrApi:
     return SeerrApi(url=URL, key=key.api_key)
 
 
-def compatible(setup: Setup, servers: Peers[MediaServerData]) -> ServerMatch | Blocked:
+def compatible(
+    setup: Setup, servers: Peers[MediaServerData], jellyfin: RelatedJellyfin
+) -> ServerMatch | Blocked:
     """Seerr binds its administrator to the media server that completed setup."""
     related = next((p.data.server for p in servers.ready if p.data.server), None)
     if related is None or setup.server is None or setup.server == related:
-        return ServerMatch()
+        return _same_jellyfin(setup, jellyfin)
     logger.error(
         "Seerr is set up against %s, so it cannot use %s. Relate %s again, or remove Seerr with "
         "its config storage and deploy it again against %s",
@@ -101,6 +120,25 @@ def compatible(setup: Setup, servers: Peers[MediaServerData]) -> ServerMatch | B
         related,
     )
     return Blocked(reason=f"Set up against {setup.server}, cannot switch to {related}")
+
+
+def _same_jellyfin(setup: Setup, jellyfin: RelatedJellyfin) -> ServerMatch | Blocked:
+    """A Jellyfin redeployed with fresh storage has a new Id, key and administrator."""
+    if setup.jellyfin_id is None or jellyfin.server_id is None:
+        return ServerMatch()
+    if _plain_id(setup.jellyfin_id) == _plain_id(jellyfin.server_id):
+        return ServerMatch()
+    logger.error(
+        "Seerr is set up against Jellyfin %s, but the related Jellyfin is %s. Its administrator "
+        "and API key are gone with it. Remove Seerr with its config storage and deploy it again",
+        setup.jellyfin_id,
+        jellyfin.server_id,
+    )
+    return Blocked(reason="Jellyfin was replaced, redeploy Seerr with its storage")
+
+
+def _plain_id(server_id: str) -> str:
+    return server_id.replace("-", "").lower()
 
 
 def workload(run: RunAs, settings: SeerrSettings, key: ApiKey | Unknown) -> Desired:
