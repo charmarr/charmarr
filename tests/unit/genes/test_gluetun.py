@@ -182,7 +182,7 @@ def test_config_blocks(changes: dict[str, Any], reason: str) -> None:
     assert result.reason.startswith(reason)
 
 
-REJECTED = ["0.0.0.0/0", "::/0", "10.1.0.0/6", "8.8.8.0/24", "127.0.0.0/8", "fe80::/64"]
+REJECTED = ["0.0.0.0/0", "::/0", "10.1.0.0/6", "8.8.8.0/24", "127.0.0.0/8", "169.0.0.0/8"]
 ACCEPTED = [
     ("10.1.0.0/16", "10.1.0.0/16"),
     ("10.152.183.0/24", "10.152.183.0/24"),
@@ -191,6 +191,8 @@ ACCEPTED = [
     ("100.64.0.0/16", "100.64.0.0/16"),
     ("fd00::/64", "fd00::/64"),
     ("10.1.2.3/16", "10.1.0.0/16"),
+    ("169.254.1.1/32", "169.254.1.1/32"),
+    ("fe80::/64", "fe80::/64"),
 ]
 
 
@@ -213,6 +215,15 @@ def test_private_networks_bypass_the_tunnel(cidr: str, normalized: str) -> None:
 
     assert not isinstance(config, Blocked)
     assert config.cluster_cidrs == data.cluster_cidrs == normalized
+
+
+def test_a_released_gateway_is_still_understood() -> None:
+    # What gluetun-k8s revision 22 publishes on Canonical Kubernetes with Cilium.
+    published = "10.1.0.0/16,10.152.183.0/24,192.168.0.132/32,169.254.42.127/32"
+
+    data = VpnGatewayData.model_validate({**GATEWAY_DATA, "cluster_cidrs": published})
+
+    assert data.cluster_cidrs == published
 
 
 def test_a_public_api_server_still_bypasses_the_tunnel() -> None:

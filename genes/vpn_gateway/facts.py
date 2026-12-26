@@ -10,10 +10,13 @@ from arrna import Fact, Settings
 
 _PLAIN = re.compile(r"[0-9A-Fa-f:./]+")
 # Only these may bypass the tunnel. CGNAT too, as some clusters use it.
+# Link-local addresses never leave the node, so they cannot leak either. Released gluetun
+# charms publish one (169.254.x.x/32) for the node's health checks.
 _PRIVATE_V4 = tuple(
-    IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
+    IPv4Network(n)
+    for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16")
 )
-_PRIVATE_V6 = (IPv6Network("fc00::/7"),)
+_PRIVATE_V6 = (IPv6Network("fc00::/7"), IPv6Network("fe80::/10"))
 
 
 def _plain[T: (IPv4Network | IPv6Network, IPv4Address | IPv6Address)](ip: T) -> T:
