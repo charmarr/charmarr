@@ -229,6 +229,47 @@ def test_a_failed_kill_switch_stops_the_pod_before_any_route_changes(
     assert (tmp_path / "routes").read_text().splitlines() == _PRISTINE
 
 
+def test_the_sidecar_keeps_reconnecting_until_the_gateway_is_back(
+    client: Client, tmp_path: Path
+) -> None:
+    client.run()
+    template = client.kube.objects["StatefulSet", "qbittorrent"]["spec"]["template"]
+    command = template["spec"]["containers"][-1]["command"][2]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    settings = tmp_path / "settings.sh"
+    settings.write_text("CONNECTION_RETRY_COUNT=1\nVXLAN_IP_NETWORK=172.16.0\n")
+    stubs = {
+        # The gateway is gone once, then answers until the pod stops.
+        "ping": f"[ -e {tmp_path}/back ] || exit 1\n",
+        # Fails twice while the gateway is still down, as the upstream script does.
+        "client_init.sh": f"echo try >> {tmp_path}/tries\n"
+        f"[ $(wc -l < {tmp_path}/tries) -ge 3 ] && touch {tmp_path}/back\n",
+        "sleep": f"[ -e {tmp_path}/back ] && kill -TERM $PPID\nexit 0\n",
+    }
+    for name, body in stubs.items():
+        (bin_dir / name).write_text(f"#!/bin/sh\n{body}")
+        (bin_dir / name).chmod(0o755)
+    script = (
+        command.replace("cp /usr/bin/dig", "true")
+        .replace("/tmp/", f"{tmp_path}/")
+        .replace("/default_config/settings.sh", str(settings))
+        .replace("/config/settings.sh", str(settings))
+        .replace("/bin/client_init.sh", str(bin_dir / "client_init.sh"))
+    )
+    done = subprocess.run(
+        ["/bin/sh", "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+    )
+
+    # It ends only on TERM, and cleanly: a failed reconnect never ends the container.
+    assert done.returncode == 0, done.stderr
+    assert (tmp_path / "tries").read_text().count("try") == 3
+
+
 def test_old_policies_stay_until_the_pod_has_the_firewall(client: Client) -> None:
     report = client.run()
 
