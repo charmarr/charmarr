@@ -61,10 +61,27 @@ done
 )
 # Before the routes change, so the pod is never open. If it fails, the pod does not start.
 _GUARDED_INIT_COMMAND = f"/bin/sh -eu {kill_switch.SCRIPT_PATH} || exit 1\n{_INIT_COMMAND}"
-# The script ignores TERM, which holds every pod restart for the whole grace period.
+# pod-gateway's client_sidecar.sh, except that it keeps retrying a gateway that is down.
+# The upstream one exits when a reconnect fails, and the container then crash-loops with a
+# growing back-off, so the app stays cut off for minutes after the gateway is back. It also
+# ignores TERM, which holds every pod restart for the whole grace period.
 _SIDECAR_COMMAND = (
-    f"{_UNCONFINED_DIG}; "
-    "/bin/client_sidecar.sh & child=$!; trap 'kill $child; exit 0' TERM; wait $child"
+    f"{_UNCONFINED_DIG}\n"
+    + """\
+. /default_config/settings.sh
+. /config/settings.sh
+trap 'exit 0' TERM
+while true; do
+    while ping -c "$CONNECTION_RETRY_COUNT" "$VXLAN_IP_NETWORK.1" > /dev/null; do
+        sleep 10 & wait $!
+    done
+    echo "Reconnecting to the VPN gateway"
+    until /bin/client_init.sh; do
+        echo "The VPN gateway is not back yet, retrying in 5s"
+        sleep 5 & wait $!
+    done
+done
+"""
 )
 
 
