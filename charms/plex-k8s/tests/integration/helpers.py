@@ -110,6 +110,7 @@ def ingress_url(juju: jubilant.Juju, unit: str) -> str:
             time.sleep(3)
     else:
         url = relation_data(juju, unit, "ingress", "ingress")["url"].rstrip("/")
+    code = "none"
     for _ in range(30):
         try:
             done = juju.exec(
@@ -118,11 +119,15 @@ def ingress_url(juju: jubilant.Juju, unit: str) -> str:
             )  # fmt: skip
         except jubilant.TaskError:
             # Traefik may refuse connections for a moment after it gets its address.
+            code = "refused"
             time.sleep(2)
             continue
-        if done.stdout.strip() != "503":
+        code = done.stdout.strip()
+        if code != "503":
             break
         time.sleep(2)
+    else:
+        raise AssertionError(f"Traefik never routed {url}, last answer: {code}")
     return url
 
 
