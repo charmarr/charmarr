@@ -38,6 +38,8 @@ class Setup(Fact):
     initialized: bool
     server: str | None = None
     """None until setup picked a media server."""
+    jellyfin_id: str | None = None
+    """The Id of the Jellyfin that Seerr was set up against."""
 
 
 class SeerrApi(Fact):
@@ -45,6 +47,12 @@ class SeerrApi(Fact):
 
     url: str
     key: SecretStr
+
+
+class RelatedJellyfin(Fact):
+    """The related Jellyfin's Id. None when there is none to compare, or it does not answer."""
+
+    server_id: str | None = None
 
 
 class ServerMatch(Fact):

@@ -38,6 +38,8 @@ class FakeSeerr:
         self.counts: dict[str, Any] = {"pending": 1, "note": "x"}
         self.fail_on: str | None = None
         self.down = False
+        self.jellyfin_id: str | None = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+        """What the related Jellyfin answers as its Id. None while it does not answer."""
         app.fakes.http.request = self.request  # type: ignore[method-assign]
 
     @property
@@ -64,12 +66,14 @@ class FakeSeerr:
         fakes = self._app.fakes
         fakes.http.calls.append((method, url))
         fakes.http.writes += method != "GET"
+        parts = urlsplit(url)
+        if parts.hostname != "localhost":
+            return self._jellyfin(method, parts.path)
         if self.down or not fakes.services.running("seerr", "seerr"):
             raise PortError("Connection refused")
         if len(fakes.services.restarts) != self.seen_starts:
             self.seen_starts = len(fakes.services.restarts)
             self._start()
-        parts = urlsplit(url)
         path = parts.path.removeprefix("/api/v1")
         if self.fail_on == path:
             return HttpResponse(status=500)
@@ -88,6 +92,7 @@ class FakeSeerr:
                 self.admin = body["username"]
                 settings = self.settings
                 settings["main"]["mediaServerType"] = 2
+                settings["jellyfin"] = {"serverId": self.jellyfin_id}
                 self.save(settings)
                 return _ok({})
         if key != self.key or self.admin is None:
@@ -105,6 +110,13 @@ class FakeSeerr:
                 return _ok(self.counts)
             case _, ["settings", ("radarr" | "sonarr") as kind, *rest]:
                 return self._servers(method, self.servers[kind], rest, body)
+        return _status(404)
+
+    def _jellyfin(self, method: str, path: str) -> HttpResponse:
+        if self.jellyfin_id is None:
+            raise PortError("Connection refused")
+        if (method, path) == ("GET", "/System/Info/Public"):
+            return _ok({"Id": self.jellyfin_id})
         return _status(404)
 
     def _servers(

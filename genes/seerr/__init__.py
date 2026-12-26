@@ -71,7 +71,7 @@ GENE = Gene(
             rotation="api-key-rotation",
         ),
     ),
-    observe=(decide.observe_setup, decide.observe_requests),
+    observe=(decide.observe_setup, decide.observe_jellyfin, decide.observe_requests),
     derive=(decide.api, decide.compatible),
     decide=(
         decide.workload,
