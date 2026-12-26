@@ -38,8 +38,8 @@ RECIPE = (
     # Metrics: consumers, whether the claim is bound, its size, and the last
     # permission check. With alert rules and a Grafana dashboard.
     shared_storage.GAUGES,
-    # Reports whether media-storage is bound. Crowsnest flags a storage charm
-    # that nothing uses.
+    # Reports whether media-storage is bound. The charm's own topology alert fires
+    # when nothing uses it.
     topology.gene((topology.Relation(name="media-storage", role="provides"),)),
 )
 

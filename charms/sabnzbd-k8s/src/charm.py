@@ -50,8 +50,8 @@ RECIPE = (
     # Metrics: the sabnzbd-exporter sidecar, the download queue, alert rules
     # and the Grafana dashboard.
     sabnzbd.exporter(),
-    # Reports which of these relations are bound. Crowsnest alerts when a
-    # required one is missing.
+    # Reports which of these relations are bound. The charm's own topology alerts fire
+    # when a required one is missing.
     topology.gene(
         (
             topology.Relation(name="media-storage", role="requires", required=True),

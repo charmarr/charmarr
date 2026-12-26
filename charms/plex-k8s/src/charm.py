@@ -42,8 +42,8 @@ RECIPE = (
     plex.libraries(),
     # Metrics: the plex-exporter sidecar, alert rules and the Grafana dashboard.
     plex.exporter(),
-    # Reports which of these relations are bound. Crowsnest alerts when a
-    # required one is missing.
+    # Reports which of these relations are bound. The charm's own topology alerts fire
+    # when a required one is missing.
     topology.gene(
         (
             topology.Relation(name="media-storage", role="requires", required=True),
