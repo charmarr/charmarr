@@ -25,7 +25,7 @@ disable Overseerr only when you're satisfied Seerr is healthy.
   your laptop gives you a rollback path.
 - **Confirm your `overseerr-k8s` revision includes the `export-config`
   action.** Run `juju run overseerr/0 export-config --help`. The action
-  is only available on `latest/edge` — track 1 stable doesn't have it.
+  is only available on `latest/edge`: track 1 stable doesn't have it.
   If your overseerr is on `1/stable` (or any other channel), refresh
   first:
 
