@@ -295,6 +295,7 @@ It names everything only one side knows about, such as `endpoint logging is not 
 ```python
 from arrna.testing import App
 
+
 def test_shows_the_greeting():
     app = App("web", RECIPE, containers=("web",), settings=[WebSettings(greeting="hi")])
 
