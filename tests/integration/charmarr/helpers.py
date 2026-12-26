@@ -163,11 +163,30 @@ def resources(charm: str) -> dict[str, str]:
     return {name: r["upstream-source"] for name, r in (meta.get("resources") or {}).items()}
 
 
+# Juju's provisioner sometimes fails once applying an app's storage, and retries it itself
+# seconds later ("ensuring storage ... resource name may not be empty", Juju 3.6.28). The
+# charm has not run yet, so it is not the charm's error.
+JUJU_RETRIES = ("failed to update storage",)
+
+
+def charm_error(status: jubilant.Status) -> bool:
+    """Any error but the ones Juju retries by itself."""
+    for app in status.apps.values():
+        if app.app_status.current == "error" and not app.app_status.message.startswith(
+            JUJU_RETRIES
+        ):
+            return True
+        for unit in app.units.values():
+            if "error" in (unit.workload_status.current, unit.juju_status.current):
+                return True
+    return False
+
+
 def settle(juju: jubilant.Juju, *, timeout: float = 1800, errors_fail: bool = True) -> None:
     """All agents quiet and every app active. Any error ends the wait, unless told otherwise."""
     juju.wait(
         lambda s: jubilant.all_active(s) and jubilant.all_agents_idle(s),
-        error=jubilant.any_error if errors_fail else None,
+        error=charm_error if errors_fail else None,
         timeout=timeout,
         delay=5,
         successes=3,

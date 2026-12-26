@@ -17,7 +17,7 @@ from pathlib import Path
 import jubilant
 import pytest
 
-from tests.integration.charmarr.helpers import ROOT, WIRING, settle, vpn
+from tests.integration.charmarr.helpers import ROOT, WIRING, charm_error, settle, vpn
 
 HARNESS = Path(__file__).with_name("terraform")
 TIMEOUT = 1800
@@ -55,7 +55,7 @@ def all_active_in(juju: jubilant.Juju, tmp_path_factory: pytest.TempPathFactory)
     )
     juju.wait(
         lambda s: jubilant.all_active(s) and jubilant.all_agents_idle(s),
-        error=jubilant.any_error,
+        error=charm_error,
         timeout=TIMEOUT - (time.monotonic() - start),
         delay=5,
     )
