@@ -91,8 +91,8 @@ RECIPE = (
     # Metrics: the scraparr exporter, the download queue, alert rules and
     # the Grafana dashboard.
     arr_exporter.gene(container="scraparr", prefix="RADARR", app_port=RADARR.port),
-    # Reports which of these relations are bound. Crowsnest alerts when a
-    # required one is missing.
+    # Reports which of these relations are bound. The charm's own topology alerts fire
+    # when a required one is missing.
     topology.gene(
         (
             topology.Relation(name="download-client", role="requires", required=True),

@@ -54,7 +54,7 @@ Crowsnest aggregates whatever each charm chooses to expose. A few of the metrics
 
 * Seerr emits live counts of requests per status. The fleet request funnel and the fulfillment SLO are powered entirely by this.
 * Radarr, sonarr, and sabnzbd emit one series per item currently in their download queue. The active-downloads tables read straight from these.
-* Qbittorrent and sabnzbd emit an `unsafe-mode` flag. Crowsnest combines it with the VPN relation state to alert if any download client is configured to bypass the VPN.
+* Qbittorrent and sabnzbd emit an `unsafe-mode` flag. Each download client combines it with its own VPN relation state and alerts if it is configured to bypass the VPN.
 
 The hook exists for signal the standard exporters cannot provide. Charmarr treats robust community exporters as first-class and prefers them by default, so the customisation surface stays small. A charm is meant to model the workload, not to host arbitrary scraping logic.
 

@@ -32,8 +32,8 @@ RECIPE = (
     # Tells Kubernetes when Seerr answers. Runs on every unit, though only the leader runs
     # Seerr.
     seerr.READINESS,
-    # Reports which of these relations are bound. Crowsnest alerts when a required one is
-    # missing.
+    # Reports which of these relations are bound. The charm's own topology alerts fire
+    # when a required one is missing.
     topology.gene(
         (
             topology.Relation(name="media-manager", role="requires", required=True),

@@ -5,8 +5,9 @@
 """Charmarr Crowsnest: the fleet view of the whole Charmarr stack, as a Juju charm.
 
 Every other Charmarr charm reports which of its relations are bound, and tells Crowsnest where.
-Crowsnest joins that into a relation graph for Grafana, ships the alert rules and the dashboard
-that read the same metrics, and hands the SLO catalogue to sloth.
+Crowsnest joins that into a relation graph for Grafana, ships the dashboard that reads the same
+metrics, and hands the SLO catalogue to sloth. The alerts on those metrics ship from the charm
+that emits them.
 
 It has no workload container. The graph is served by a small process next to the charm.
 
@@ -29,7 +30,7 @@ RECIPE = (
     crowsnest.FLEET,
     # The SLO catalogue for sloth, from the leader.
     crowsnest.SLOS,
-    # Alert rules, the fleet dashboard, and the datasource for the graph.
+    # The scrape target, the fleet dashboard, and the datasource for the graph.
     crowsnest.OFFERS,
 )
 

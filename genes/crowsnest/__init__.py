@@ -5,7 +5,7 @@
 
 - `FLEET` asks each related charm for its topology metrics and serves the graph on every unit.
 - `SLOS` hands the SLO catalogue to sloth, from the leader.
-- `OFFERS` are the alert rules, the dashboard and the Grafana datasource.
+- `OFFERS` are the scrape target, the dashboard and the Grafana datasource.
 """
 
 from typing import Any

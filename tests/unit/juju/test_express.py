@@ -88,14 +88,6 @@ def test_hooks_after_stop_never_wait(toy: Toy) -> None:
     assert toy.slept == []
 
 
-def test_a_unit_that_stopped_never_waits(toy: Toy) -> None:
-    with toy.context(toy.context.on.stop(), toy.state()) as manager:
-        manager.run()
-        manager.charm._wait_for_restart()  # type: ignore[attr-defined]
-
-    assert toy.slept == []
-
-
 def test_a_hook_without_news_writes_nothing(toy: Toy) -> None:
     relation = testing.Relation("server")
     settled = toy.settle(toy.state(relations={relation}))

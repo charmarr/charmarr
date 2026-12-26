@@ -40,8 +40,8 @@ RECIPE = (
     qbittorrent.READINESS,
     # Reports whether `unsafe-mode` is on, for the alert on downloads outside the VPN.
     vpn_client.UNSAFE_MODE_GAUGE,
-    # Reports which of these relations are bound. Crowsnest alerts when a required one is
-    # missing.
+    # Reports which of these relations are bound. The charm's own topology alerts fire
+    # when a required one is missing.
     topology.gene(
         (
             topology.Relation(name="media-storage", role="requires", required=True),

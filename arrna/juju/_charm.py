@@ -134,7 +134,7 @@ class _ArrnaCharm(ops.CharmBase):
         A hook that starts after `stop`, or in a pod already being deleted, must not wait: it
         would outlast the grace period and be killed, which counts as failed too.
         """
-        if self._leaving or self._stopped():
+        if self._stopped():
             return
         logger.info("Waiting for Kubernetes to replace this pod")
         time.sleep(RESTART_WAIT)

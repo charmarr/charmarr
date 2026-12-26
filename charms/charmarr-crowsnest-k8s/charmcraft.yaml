@@ -3,18 +3,17 @@ type: charm
 title: Charmarr Crowsnest
 summary: Cross-cutting observability for the Charmarr stack
 description: |
-  Workloadless charm that ships fleet-wide alert rules, a Grafana
-  dashboard, and SLO specifications derived from the topology metrics
-  published by the rest of the Charmarr stack (`charmarr_relation_bound`,
-  `charmarr_relation_edge`, `charmarr_storage_*`, `charmarr_unsafe_mode_*`,
-  `charmarr_requests_*`).
+  Workloadless charm that ships a fleet Grafana dashboard, a relation
+  graph datasource, and SLO specifications derived from the topology
+  metrics published by the rest of the Charmarr stack
+  (`charmarr_relation_bound`, `charmarr_relation_edge`,
+  `charmarr_storage_*`, `charmarr_unsafe_mode_*`, `charmarr_requests_*`).
+
+  Alert rules on those metrics ship from the charm that emits them, so
+  crowsnest only adds the generic host alerts of the scrape library.
 
   Deploy this charm alongside any Charmarr stack to get:
 
-  - Topology-completeness alerts: arr without a download client, prowlarr
-    with no consumers, storage broker with no consumers, download client
-    in unsafe-mode while the VPN gateway relation is missing, partial
-    stack outage.
   - A fleet dashboard with the relation graph, fleet health, embedded
     storage state, and per-app status.
   - A homelab-calibrated SLO catalog (95-99.9% objectives) published over
@@ -65,8 +64,7 @@ provides:
     optional: true
     description: |
       Prometheus scrape target. Crowsnest publishes its own topology
-      metrics here; the operational meat is the alert rules bundled in
-      the relation data via the prometheus_scrape lib.
+      metrics here.
   grafana-dashboard:
     interface: grafana_dashboard
     optional: true
